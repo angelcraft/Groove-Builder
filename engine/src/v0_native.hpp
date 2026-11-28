@@ -54,4 +54,7 @@ extern "C" bool groove_v0_construct_bound_multi(uintptr_t,uintptr_t,const int*);
 extern "C" bool groove_v0_finish_token(StageToken);
 extern "C" bool groove_v0_quiet_token(StageToken,bool);
 extern "C" unsigned groove_v0_persist_bound();
+extern "C" bool groove_v0_session_in_play();
+extern "C" bool groove_v0_retry_token(StageToken);
+extern "C" bool groove_v0_cancel_armed();
 }

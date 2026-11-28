@@ -25,6 +25,7 @@ struct Session {
     char id[IdCapacity]{}; Coord coord{}; uint64_t token=0, generation=0;
     uintptr_t stage=0; int slot=-1; bool active=false, returned=false, quiescent=false;
     bool finishConfirmed=false, abortConfirmed=false, persistBusy=false;
+    unsigned retries=0;
 };
 struct SaveIntent { char id[IdCapacity]{}; uint64_t token=0; bool cleared=false; };
 enum class Launch { Native, Rejected, Armed };
@@ -111,6 +112,15 @@ public:
         if(!session.active || session.stage!=s) return false;
         session.quiescent=true; session.abortConfirmed=aborted || !session.finishConfirmed; return true;
     }
+    // Pause Retry of the same Custom Remix: previous attempt quiesced as an abort, still in play. New token, no Stage
+    // yet (the next ctor's stageStarted binds it); id/coord/blob snapshot unchanged; no save intent is produced.
+    bool retry(uintptr_t s,uint64_t& token) {
+        if(!session.active || !s || session.stage!=s || session.returned || !session.quiescent || !session.abortConfirmed ||
+           session.persistBusy) return false;  // generation moves with mapDtor during play: not a retry guard
+        session.stage=0; session.quiescent=session.finishConfirmed=session.abortConfirmed=false;
+        session.token=++nextToken; ++session.retries; token=session.token; return true;
+    }
+    bool inPlay() const { return session.active && !session.returned; }
     void mapReturned() { if(session.active) { session.returned=true; snapshotValid=false; } }
     Close prepareSave(SaveIntent& out) {
         if(!session.active) return Close::Nothing;

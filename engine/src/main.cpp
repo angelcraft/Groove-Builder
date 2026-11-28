@@ -1554,14 +1554,42 @@ bool writeMultiSave() {
 }
 
 bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]);
+void* gV0Refused = nullptr;  // REMIX_21 stage constructed during a custom session that must not play natively
+void v0Refuse(void* self, const char* why) {
+    if (gMultiStage == self) { gMultiStage = nullptr; gMultiV0 = false; }
+    gV0Refused = self;
+    logf("v0: REFUSED stage=%p (%s) -> explicit quit, no gameplay, never native REMIX_21", self, why);
+    flushLog();
+}
+// Worker of a refused stage: no custom children, no gameplay, no save; wait until the stage is ready, then Quit.
+void v0RefusedWorker(void* stage, void* th) {
+    int p = tPush(th);
+    fn<void (*)(void*, void*, int, int)>(oWaitReady)(stage, th, 0, -1);
+    tRestore(th, p);
+    if (!tStop(th)) customExit(stage);
+    tPop(th);
+}
 HkTrampoline r21CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, int c, int d, int e, int f) -> void* {
     if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Armed && !gMultiStage && !gB2.active) {
         // V0 Custom Remix A/B (armed by the Launch hook of slot (0,9,0)/(0,9,1)): construct exactly once through
         // Execution (the factory calls the native ctor below), then adopt + H-open.
         const int args[5] = {b, c, d, e, f};
         if (v0ConstructCustom(self, seq, args)) return self;
-        if (gV0Exec.token().stage) return self;  // native ctor already ran: never construct twice
-        return orig(self, seq, b, c, d, e, f);  // construction never started: plain native REMIX_21
+        // Never a silent fallback to native REMIX_21 after a custom launch (GE-154 7243553250): the stage is refused
+        // and its worker quits explicitly to the return scene without gameplay.
+        if (!gV0Exec.token().stage) {  // construction never started: drop the arm, then the (one) native ctor
+            groove::v0::groove_v0_cancel_armed();
+            orig(self, seq, b, c, d, e, f);
+        }
+        v0Refuse(self, "custom construction failed");
+        return self;
+    }
+    if (gV0Live && !gMultiStage && !gB2.active && groove::v0::groove_v0_session_in_play()) {
+        // A REMIX_21 ctor while a Custom Remix session is in play but not armed (e.g. pause Retry that could not be
+        // re-armed): refuse explicitly; native REMIX_21 must never run in place of the Custom Remix.
+        void* r = orig(self, seq, b, c, d, e, f);
+        v0Refuse(self, "retry blocked / session not armed");
+        return r;
     }
     void* r = orig(self, seq, b, c, d, e, f);
     if (gMultiStage || gB2.active) return r;
@@ -1616,6 +1644,7 @@ HkTrampoline r21CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, 
 };
 
 HkTrampoline r21WorkerHook = [](TrampolineStatic(), void* stage, void* th) -> void {
+    if (gV0Refused && stage == gV0Refused) { v0RefusedWorker(stage, th); return; }
     if (gMultiStage && stage == gMultiStage) {
         multiWorker(stage, th);
         return;
@@ -1624,6 +1653,7 @@ HkTrampoline r21WorkerHook = [](TrampolineStatic(), void* stage, void* th) -> vo
 };
 
 HkTrampoline r21DtorHook = [](TrampolineStatic(), void* stage) -> void* {
+    if (gV0Refused && stage == gV0Refused) { logf("v0: refused stage destroyed"); gV0Refused = nullptr; return orig(stage); }
     if (gMultiStage && stage == gMultiStage) {
         logf("multi stage destroyed: started=%d gameplay=%d end=%d finished=%d stopped=%d calls=%d switches=%d",
              gMRun.started, gMRun.gameplayStarted, gMRun.reachedEnd, gMRun.finished, gMRun.stopped, gMRun.calls,
@@ -1668,15 +1698,16 @@ bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]) {
     bool ok = groove::v0::groove_v0_construct_bound_multi(reinterpret_cast<uintptr_t>(self), reinterpret_cast<uintptr_t>(seq), args);
     logf("v0: construct %s id=%s phase=%d stage=%p", ok ? "ok" : "FAILED", gV0Exec.package().id, int(gV0Exec.phase), self);
     if (!ok) {
-        // Ctor ran but adopt/stageStarted failed: the live Stage stays native (ownership fault recorded by Execution).
+        // Ctor ran but adopt/stageStarted failed (ownership fault recorded by Execution): caller refuses the stage.
         if (gMultiStage == self) { gMultiStage = nullptr; gMultiV0 = false; }
         return false;
     }
     if (!b2Open(self, seq, groove::b2::Kind::R21)) {
-        logf("v0: B2 open failed -> custom bodies disabled, native REMIX_21 worker");
+        logf("v0: B2 open failed -> stage refused (no custom bodies, no native REMIX_21 gameplay)");
         gMultiStage = nullptr; gMultiV0 = false;
         return false;
     }
+    if (gV0Exec.attempt()) logf("v0: retry attempt %u of the SAME Custom Remix id=%s", gV0Exec.attempt(), gV0Exec.package().id);
     flushLog();
     return true;
 }
@@ -1717,13 +1748,21 @@ uint64_t v0NewTransaction() {
 template <int N> struct B2Tag {};
 hk::hook::Trampoline<bool (*)(void*)> b2DestroyHook(groove_b2_destroy_entry, B2Tag<0>{});
 // Post-barrier, pre-orig (rev3 §5.4): the only place where a custom session may touch the SD on teardown.
-void b2PostBarrier() {
+void b2PostBarrier(bool retry) {
     if (gB2.kind == groove::b2::Kind::Ht2) {
         if (gRun.started && !gRun.saved) gRun.saved = writeSave() ? 1 : 0;
     } else if (gB2.kind == groove::b2::Kind::R21) {
         if (gMultiV0) {
-            bool q = groove::v0::groove_v0_quiet_token(gV0Exec.token(), !gMRun.finished);
-            logf("v0: quiesced=%d aborted=%d", q, !gMRun.finished);
+            // A pause Retry is an abandoned attempt (never a clear), even if the finish tick was already reached.
+            groove::v0::StageToken old = gV0Exec.token();
+            bool aborted = !gMRun.finished || retry;
+            bool q = groove::v0::groove_v0_quiet_token(old, aborted);
+            logf("v0: quiesced=%d aborted=%d retry=%d", q, aborted, retry);
+            if (retry) {
+                bool again = q && groove::v0::groove_v0_retry_token(old);
+                logf(again ? "v0: retry -> SAME Custom Remix re-armed (new token, same snapshot/transaction)"
+                           : "v0: retry BLOCKED (cannot re-arm) -> next REMIX_21 stage is refused and quits");
+            }
         } else if (gMRun.started && !gMRun.saved) {
             gMRun.saved = writeMultiSave() ? 1 : 0;
         }
@@ -1778,7 +1817,15 @@ bool b2DestroyPending(void* mgr, uintptr_t lr) {
          (unsigned long long)gB2.gen, gB2.kind == groove::b2::Kind::Ht2 ? "ht2" : "r21", r.rounds, r.perRound[0],
          r.perRound[1], r.perRound[2], r.listed, r.before[0], r.before[1], r.before[2], r.before[3], r.after[0],
          r.after[1], r.after[2], r.after[3], gB2Branch[0], gB2Branch[1], gB2Branch[2], gB2Branch[3]);
-    b2PostBarrier();
+    // Native pause Retry (0x133024): setNextScene(seq, *(seq+8), 0) -> the requested next scene is the current one.
+    bool retry = false;
+    {
+        uint32_t cur = 0, req = 0, next = 0;
+        uintptr_t sq = gB2.seq;
+        if (env.rd32(sq + 8, cur) && env.rd32(sq + 0x18, req) && env.rd32(reinterpret_cast<uintptr_t>(mgr) + groove::b2::mgrNext, next))
+            retry = int32_t(cur) >= 0 && req == cur && next == cur;
+    }
+    b2PostBarrier(retry);
     bool ret = b2DestroyHook.orig(mgr);
     gB2.active = false;  // closed after native teardown; gen is kept for the next session
     gB2.passed = false;

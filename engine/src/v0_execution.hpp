@@ -14,7 +14,7 @@ enum class ExecutionPhase {Idle,Armed,Running,OwnershipFault,Pending,Saved};
 class Execution {
  Package snapshot{};MultiTimeline timeline{};gsv::Record previous{};
  gsv::Intent pending{};bool intentReady=false,finished=false,aborted=false,quiet=false,returned=false;
- uint64_t transaction=0,serial=0;StageToken owner{};
+ uint64_t transaction=0,serial=0;StageToken owner{};unsigned attempts=0;
 public:
  Execution()=default;
  Execution(const Execution&)=delete;Execution& operator=(const Execution&)=delete;
@@ -27,7 +27,7 @@ public:
   gsv::Record record;auto result=gsv::load(io,loader.package[slot].id,record);
   if(result!=gsv::Status::Initial&&result!=gsv::Status::Loaded)return false;
   snapshot=loader.package[slot];previous=record;serial=session;transaction=durableTransaction;owner={0,session};
-  intentReady=finished=aborted=quiet=returned=false;phase=ExecutionPhase::Armed;return true;
+  intentReady=finished=aborted=quiet=returned=false;attempts=0;phase=ExecutionPhase::Armed;return true;
  }
  bool construct(const MultiFactory& factory,uintptr_t self,uintptr_t sequence,const int (&args)[5]){
   if(phase!=ExecutionPhase::Armed||!self||!factory.construct||!factory.adopt||!runtimeTimeline(snapshot,timeline))return false;
@@ -47,6 +47,18 @@ public:
   // Notification from a proven owner boundary, NOT an implementation of native join.
   if(!matches(t)||phase!=ExecutionPhase::Running||(!finished&&!aborted))return false;quiet=true;return true;
  }
+ // Pause Retry (owner decision: Retry reloads the SAME Custom Remix, never native REMIX_21). Only after the previous
+ // attempt passed the B2 barrier as an abort (quiet+aborted) and before map return. Same immutable snapshot
+ // (id/version/slot/timeline) and the same durable transaction (one H9 per launch, a retry is never a clear);
+ // new token/Stage per attempt. construct() must run again (factory: new native ctor + adopt).
+ bool canRetry(StageToken t,uint64_t session)const{return matches(t)&&phase==ExecutionPhase::Running&&quiet&&aborted&&!returned&&session>serial;}
+ bool retry(StageToken t,uint64_t session){
+  if(!canRetry(t,session))return false;
+  serial=session;owner={0,session};finished=aborted=quiet=returned=false;++attempts;phase=ExecutionPhase::Armed;return true;
+ }
+ unsigned attempt()const{return attempts;}
+ // Armed but construction never started (e.g. B2 not ready): drop the arm so no later ctor can adopt it.
+ bool cancelArmed(){if(phase!=ExecutionPhase::Armed||owner.stage)return false;phase=ExecutionPhase::OwnershipFault;return true;}
  bool mapReturned(StageToken t){if(!matches(t)||phase!=ExecutionPhase::Running)return false;returned=true;return true;}
  bool suppressNativeProgress()const{return phase==ExecutionPhase::Running&&!returned;}
  gsv::Status persist(gsv::IO& io){

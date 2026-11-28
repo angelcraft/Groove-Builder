@@ -110,6 +110,27 @@ int main(){
  assert(execution.construct(factory,0x5000,0x1234,args));assert(!execution.confirmAbort(token));token=execution.token();assert(execution.confirmAbort(token));assert(execution.quiesced(token));assert(execution.mapReturned(token));assert(execution.persist(fs)==gsv::Status::Committed);
  assert(gsv::load(fs,B,decoded)==gsv::Status::Loaded&&decoded.plays==1&&decoded.clears==0);
  assert(!execution.arm(loader,1,fs,101,10101));assert(!execution.arm(loader,1,fs,0,10000));
+ // Pause Retry (owner decision): SAME snapshot, new token/Stage per attempt, one H9 per launch, retry never a clear.
+ {static Execution retried;assert(retried.arm(loader,1,fs,300,10300));unsigned before=ctx.original;
+  assert(retried.construct(factory,0x7000,0x1234,args));StageToken t0=retried.token();
+  assert(retried.confirmFinish(t0));assert(!retried.retry(t0,301)); // not quiesced yet
+  assert(retried.confirmAbort(t0));assert(retried.quiesced(t0));assert(!retried.retry(t0,300)); // token must grow
+  assert(retried.retry(t0,301)&&retried.phase==ExecutionPhase::Armed&&retried.token().stage==0&&retried.attempt()==1);
+  assert(!retried.confirmFinish(t0)&&!retried.quiesced(t0)&&!std::strcmp(retried.package().id,"org.example.beta"));
+  assert(retried.construct(factory,0x7100,0x1234,args)&&ctx.original==before+2);StageToken t1=retried.token();
+  assert(t1.session==301&&t1.stage==0x7100&&retried.confirmAbort(t1)&&retried.quiesced(t1)&&retried.retry(t1,302));
+  assert(retried.construct(factory,0x7200,0x1234,args));StageToken t2=retried.token();assert(retried.confirmFinish(t2));
+  assert(retried.quiesced(t2)&&!retried.retry(t2,303)); // finished attempt is not an abort
+  assert(retried.mapReturned(t2)&&!retried.retry(t2,303));assert(retried.persist(fs)==gsv::Status::Committed);
+  assert(gsv::load(fs,B,decoded)==gsv::Status::Loaded&&decoded.plays==2&&decoded.clears==1&&retried.attempt()==2);
+  static Execution armedOnly;assert(armedOnly.arm(loader,0,fs,400,10400));assert(armedOnly.cancelArmed());
+  assert(!armedOnly.construct(factory,0x7300,0x1234,args)&&armedOnly.persist(fs)==gsv::Status::Blocked);}
+ {SessionState ss;Slot sl[2]{};std::strcpy(sl[0].id,"org.example.alpha");sl[0].enabled=sl[0].saveValid=true;assert(ss.setSlots(sl));
+  ss.mapInit(0x100);static uint8_t blob[BlobSize]{};assert(ss.launch(0x100,{0,9,0},0,-1,-1,-1,blob)==Launch::Armed);ss.mapDtor(0x100);
+  uint64_t tok=0;assert(ss.stageStarted(0x9000)&&!ss.retry(0x9000,tok));assert(ss.quiesced(0x9000,true)&&!ss.retry(0x9001,tok));
+  uint64_t first=ss.session.token;assert(ss.retry(0x9000,tok)&&tok==first+1&&ss.session.stage==0&&ss.inPlay()&&ss.session.retries==1);
+  assert(!ss.confirmFinish(0x9000)&&ss.stageStarted(0x9100)&&ss.confirmFinish(0x9100)&&ss.quiesced(0x9100,false)&&!ss.retry(0x9100,tok));
+  ss.mapReturned();assert(!ss.inPlay()&&!ss.retry(0x9100,tok));}
  // Failed adoption retains ownership information instead of pretending dtor/free ran.
  static Execution faulted;assert(faulted.arm(loader,1,fs,200,10200));MultiFactory rejected=factory;
  rejected.adopt=[](void*,uintptr_t,const groove::MultiTimeline&,const Package&){return false;};

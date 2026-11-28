@@ -188,6 +188,24 @@ extern "C" V0_EXPORT bool groove_v0_quiet_token(StageToken token,bool aborted){
     if(!backend.execution->quiesced(token))return false;
     Lease lock;return lock.held&&state.quiesced(token.stage,aborted);
 }
+extern "C" V0_EXPORT bool groove_v0_session_in_play(){Lease lock;return !lock.held||state.inPlay();}
+// Pause Retry -> same Custom Remix (new attempt). All-or-none: Execution eligibility is checked before the session
+// state changes; on success the next REMIX_21 ctor constructs the SAME package again through Execution.
+extern "C" V0_EXPORT bool groove_v0_retry_token(StageToken old){
+    if(!backend.execution)return false;
+    uint64_t token=0;
+    {
+        Lease lock;if(!lock.held||!backend.execution->canRetry(old,state.nextToken+1))return false;
+        if(!state.retry(old.stage,token))return false;
+    }
+    if(backend.execution->retry(old,token))return true;
+    __atomic_add_fetch(&faults,1u,__ATOMIC_RELAXED);return false;  // unreachable after canRetry; recorded, never silent
+}
+extern "C" V0_EXPORT bool groove_v0_cancel_armed(){
+    if(!backend.execution||!backend.execution->cancelArmed())return false;
+    Lease lock;if(lock.held&&!state.session.stage){state.session={};state.snapshotValid=false;state.cursor={};__atomic_store_n(&suppressProgress,0,__ATOMIC_RELEASE);}
+    return true;
+}
 extern "C" V0_EXPORT unsigned groove_v0_persist_bound(){
     if(!backend.execution||!backend.saves)return unsigned(gsv::Status::Blocked);
     auto result=backend.execution->persist(*backend.saves);
