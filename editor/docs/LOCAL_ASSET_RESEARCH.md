@@ -47,3 +47,24 @@ range requires clamping. Record dimensions and strings are structural
 evidence only. They do not establish texture coordinates, pivots, frame
 order, durations, or loops. The BNTX, BFRES, BFLYT and BFLAN editor tests
 use synthetic fixtures.
+
+### Local atlas inspection
+
+The pinned pita reader uses its companion SPR GOB hint only when the SPR
+count at offset 4 is 1. It falls back to texture dimensions otherwise.
+Its SPR decoder reads header words and section spans without decoding
+animation channels.
+
+The two local RING samples begin data at 0x110. The apparent last range
+end was the first eight payload bytes in both, so the inspector treats
+the final range end as inferred from EOF for that layout. It validates
+an explicit endpoint for the longer directory layout.
+
+Decode the private TEX to PNG as described in CONTINUE_HERE.md, then run:
+
+    python3 editor/scripts/inspect-groove-spr.py /private/main.spr --atlas /private/atlas.png > /private/atlas.json
+
+Import both files together into Local Vault and open Inspect atlas frames.
+The original main sample yields 24 bounded rectangles with nonempty alpha.
+The 37 records with negative X stay excluded. Frame IDs preserve SPR
+indices. Pivot, clip membership, duration and loop semantics remain open.

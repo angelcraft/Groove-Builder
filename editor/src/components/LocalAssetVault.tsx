@@ -1,3 +1,4 @@
+import { LocalAtlasInspector } from './LocalAtlasInspector.tsx';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   FolderInput,
@@ -1252,6 +1253,7 @@ export const LocalAssetVault: React.FC<LocalAssetVaultProps> = ({
                 <div className="max-h-[460px] overflow-y-auto divide-y divide-white/10 border border-white/10 rounded-lg bg-[#0E1117]">
                   {filteredAssets.map((asset) => (
                     <div key={asset.id} className="p-3 space-y-2">
+                      <LocalAtlasInspector asset={asset} />
                       <div className="flex items-start gap-3">
                         <div className="w-11 h-11 rounded-lg bg-[#141922] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
                           {asset.imageDataUrl ? (
