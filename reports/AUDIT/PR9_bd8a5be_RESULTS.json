@@ -1,0 +1,311 @@
+{
+ "kind": "grok-audit-pr9-emulation",
+ "audited_head": "bd8a5be",
+ "author": "Grok Bot (auditor independiente GE-152)",
+ "note": "Hashes de ELF/NSO registrados sólo en local (no se publican). Imagen main privada, no publicada.",
+ "emulation_profile": {
+  "cases": 62,
+  "failures": [],
+  "per_case": [
+   {
+    "case": "HT2/finish",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/abandon@2",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/abandon@3",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/retry(A->B)",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: stuck body",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: back",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: vptr",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: runner",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: cycle",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: state",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: incoherent",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/fail: LR",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/decision: foreign + no-next",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/tripwire: seq",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/tripwire: stage",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/tripwire: thunk",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/tripwire: mgr",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/late spawn after cancel",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/B2 not ready -> native",
+    "status": "ok"
+   },
+   {
+    "case": "HT2/exit without return scene",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/finish",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/abandon@2",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/abandon@3",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/retry(A->B)",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: stuck body",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: back",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: vptr",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: runner",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: cycle",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: state",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: incoherent",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/fail: LR",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/decision: foreign + no-next",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/tripwire: seq",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/tripwire: stage",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/tripwire: thunk",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/tripwire: mgr",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/late spawn after cancel",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/B2 not ready -> native",
+    "status": "ok"
+   },
+   {
+    "case": "R21L/exit without return scene",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/finish",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/abandon",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/finish",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/abandon",
+    "status": "ok"
+   },
+   {
+    "case": "V0/retry/immutable-A",
+    "status": "ok"
+   },
+   {
+    "case": "V0/retry/immutable-A (k=2, audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/retry/immutable-B (k=2, audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/retry->same (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/retry->same (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/retry x3 -> finish (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/retry x2 -> abandon (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/retry after late spawn (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/retry in the finish frame (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/retry in the finish frame (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/finish-frame retry x1 -> finish (Grok audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/finish-frame retry x1 -> finish (Grok audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/finish-frame retry x3 -> finish (Grok audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/finish-frame retry x2 -> finish (Grok audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/ctor in session without retry bit (audit)",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A/stale retry bit with Quit request",
+    "status": "ok"
+   },
+   {
+    "case": "V0/B/stale retry bit with Quit request",
+    "status": "ok"
+   },
+   {
+    "case": "V0/A->B->A same boot (audit)",
+    "status": "ok"
+   }
+  ]
+ },
+ "volatile_diagnostic_profile_V0_only": {
+  "cases": 22,
+  "failures_expected_persistent_only": [
+   "V0/A/finish: second custom launch allowed while H9 Pending",
+   "V0/A/finish: H9 not Pending after map return",
+   "V0/A/abandon: second custom launch allowed while H9 Pending",
+   "V0/A/abandon: H9 not Pending after map return",
+   "V0/B/finish: second custom launch allowed while H9 Pending",
+   "V0/B/finish: H9 not Pending after map return",
+   "V0/B/abandon: second custom launch allowed while H9 Pending",
+   "V0/B/abandon: H9 not Pending after map return",
+   "V0/A/retry->same (audit): H9 not Pending after map return",
+   "V0/B/retry->same (audit): H9 not Pending after map return",
+   "V0/A/retry x3 -> finish (audit): H9 not Pending after map return",
+   "V0/B/retry x2 -> abandon (audit): H9 not Pending after map return",
+   "V0/A/retry after late spawn (audit): H9 not Pending after map return"
+  ],
+  "aba_phases": [
+   [
+    "A",
+    6,
+    true
+   ],
+   [
+    "B",
+    6,
+    true
+   ],
+   [
+    "A",
+    6,
+    true
+   ]
+  ],
+  "aba_sd_changed": []
+ },
+ "tools": {
+  "run_engine_tests": "rc 0",
+  "verify_engine_artifacts": {
+   "production": 0,
+   "emulation": 0,
+   "volatile": 0,
+   "observe_only": 0
+  },
+  "check_v0_arm64": {
+   "production": 0,
+   "emulation": 0,
+   "volatile": 0
+  },
+  "check_observe_arm64": "rc 0 (93 firmas, 4 casos, sólo escrituras propias)"
+ }
+}

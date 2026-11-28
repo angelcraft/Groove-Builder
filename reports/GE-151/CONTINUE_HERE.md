@@ -265,3 +265,13 @@ Para repetir sólo A→B→A volátil usar un ELF construido con --emulation y
 --volatile-diagnostic y el filtro B2INT_ONLY='V0/A->B->A'. Sólo el perfil
 --observe-only usa el loader sin alias y excluye el motor de la compilación.
 No hay autorización física ni publicación de binarios.
+
+## GE-152 auditoría de bd8a5be (Grok)
+
+- `reports/AUDIT/PR9_bd8a5be.md`: T10 en emulación con 62/62 casos. B1/B2 corregidos y N1 aplicado. En volátil,
+  A→B→A da 6/6/6. Las herramientas pasan en los cuatro perfiles.
+- Casos nuevos: `V0/<slot>/finish-frame retry xN -> finish (Grok audit)`.
+- Protocolo rev2 (`PHYSICAL_VALIDATION_PROTOCOL.md`): preserva el contenido existente del propietario, con
+  inventario/hash y rollback selectivo verificado.
+- `OROCHI_HOOPDX_COMPAT.md` y `tools/compat_inventory.py`: inventario de solo lectura sobre una copia de la SD.
+- La propuesta `grok/v0-retry-proposal` (`f65c778`) se conserva como referencia.

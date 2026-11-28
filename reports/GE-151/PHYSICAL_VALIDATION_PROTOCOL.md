@@ -1,169 +1,229 @@
 # Protocolo de validación física reversible — Groove Engine (Custom Remixes A/B)
 
-**Estado: BORRADOR. NO EJECUTAR.** Requiere la autorización explícita del propietario, que todavía no existe, y la
-revisión GE-154. Lo prepara Grok (auditor GE-152), siguiendo GE-154 #5 7243553759.
-Este documento no contiene recursos propietarios. No se publican binarios del juego, romfs, NSO/ELF, IPS ni volcados.
+**Estado: BORRADOR rev2. NO EJECUTAR.** Requiere autorización explícita del propietario (todavía no concedida) y
+aprobación de GE-154. Lo prepara Grok (auditor GE-152).
+- La rev2 aplica GE-154 #5 7245554161 / #9 7245553760 y la instrucción del propietario de **preservar los niveles,
+  guardados y archivos Groove que ya existen en su Switch**.
+- Se basa en `bd8a5be` (Codex), que ya cambió la fase 1 al registro RAM de `--observe-only`. Esta revisión conserva
+  ese cambio en §4.
+- No contiene recursos propietarios ni binarios.
 
-## 0. Alcance y reglas
+## 0. Principios
 
-- Título `0100D9F01D474000`, Build ID `03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8`.
-- Avance por fases. No se pasa de una fase a la siguiente sin que se cumplan todos sus criterios.
-  Cualquier criterio de aborto lleva a §9 (rollback) y se detiene el protocolo.
-- Un solo módulo propio, en un slot `exefs` verificado como libre. **Nunca** se sustituyen, renombran ni borran
-  `subsdk1` (Orochi), `subsdk5` (HoopDX), `main` ni `main.npdm`.
-- Sólo se usan binarios del **perfil de producción**: sin `--emulation`, con el `--volatile-diagnostic` que indique
-  cada fase. Sólo hashes aprobados en el comentario de autorización.
-- Partidas: copia JKSV antes de empezar. El experimento no restaura ni modifica partidas, salvo el rollback de §9
-  si se detecta un cambio.
+1. **Preservar, no limpiar.** La consola del propietario ya tiene contenido propio: niveles, packages instalados,
+   `groove/` (HT3, Multi, saves, stages, logs), `subsdk4` Groove anterior, Orochi, HoopDX, IPS, partidas.
+   - Todo se inventaría con hash y se copia al PC **antes** de cualquier paso.
+   - El rollback sólo quita lo que añadimos nosotros, verificado por hash. Sólo restaura byte a byte lo que cambió.
+   - **Nunca** se borra ni se mueve un directorio completo, nunca se desinstala un package preexistente y nunca se
+     toca un archivo ajeno no inventariado.
+2. **La línea base es la configuración actual con sus mods, no "de fábrica".** El objetivo final es volver
+   exactamente a esa configuración.
+3. **Raíz de diagnóstico aislada.** Siempre que exista, el perfil de diagnóstico del motor y el instalador usan una
+   raíz separada (p. ej. `sd:/groove-diag/`) y no escriben en `sd:/groove/` del propietario. Hoy no existe; es un
+   requisito para Codex y GE-155 (§10). Sin ella, las fases 3 y 4 requieren la restauración selectiva de §9.
+4. **Sin marcadores ni capacidades fabricadas.**
+   - No se escribe `engine.json` a mano.
+   - El perfil de diagnóstico debe declararse como tal: sin marker de producción, sin progreso persistente, sin
+     afirmar sync ni commit.
+5. Un solo slot exefs propio. `subsdk1` (Orochi), `subsdk5` (HoopDX), `main` y `main.npdm` no se tocan.
+   - Si el slot propio (`subsdk4`) ya contiene el motor Groove anterior del propietario, se sustituye
+     temporalmente.
+   - Ese archivo se respalda y se restaura **byte a byte** (§9.2).
+6. Cualquier criterio de aborto lleva a §9 y detiene el protocolo.
 
-## 1. Prerrequisitos (todos obligatorios)
+## 1. Inventario y copia de seguridad previos (P0) — sólo lectura
 
-| # | Requisito | Evidencia que se guarda |
+Con el juego cerrado, generar `baseline/` en el PC:
+
+| # | Ámbito (recursivo, todos los archivos) | Qué se guarda |
 |---|---|---|
-| P1 | Versión de Atmosphère y del firmware anotadas | foto o texto de la pantalla del sistema |
-| P2 | Versión del juego cuyo Build ID es `03FF4A3B…`. El módulo lo comprueba y lo registra; si no coincide, no instala nada | estado final del registro RAM de fase 1 |
-| P3 | Copia JKSV de la partida del título exportada a la SD **y copiada al PC**, con su hash | `jksv/<título>/<fecha>/`, más `sha256sum` |
-| P4 | Copia completa al PC de `atmosphere/contents/0100D9F01D474000/` | ZIP más `inventory-before.txt` |
-| P5 | Inventario con hash de cada archivo de `exefs/` (subsdk1, subsdk4 si existe, subsdk5, main.npdm…) y de `romfs/` si existe | `inventory-before.txt` (ruta, tamaño, sha256) |
-| P6 | Slot propio confirmado como libre: no existe en P5. Si `subsdk4` está ocupado, **parar** y acordar otro slot | nota en el comentario de autorización |
-| P7 | Hashes exactos del módulo y de los paquetes aprobados (`build-manifest.json` del commit aprobado; `.groove` A/B del kit) | tabla en el comentario de autorización |
-| P8 | Árbol de `sd:/groove/` antes de empezar: idealmente no existe | `groove-before.txt` |
-| P9 | SD respaldada y con espacio libre. Batería por encima del 50 % | — |
-| P10 | Comparar el inventario de hooks de Orochi (subsdk1) con los sitios de este build. Ningún sitio compartido sin revisión | lista de sitios de Orochi (publicada por su autor) frente a `kSigsB2`/`kSigsV0` |
+| I1 | `atmosphere/contents/0100D9F01D474000/` (exefs: subsdk*, main.npdm…; romfs; cheats) | copia completa + `inv-contents.tsv` (ruta, tamaño, sha256) |
+| I2 | `atmosphere/exefs_patches/` (todas las carpetas, incluida `GrooveHT3/03FF4A3B….ips` si existe) | copia + `inv-patches.tsv` |
+| I3 | `sd:/groove/` **completo**: `levels/`, `slots.json`, `stages/`, ficheros HT3/Multi, `custom-saves/`, `log/`, `.installer*`, `engine.json` si existe | copia + `inv-groove.tsv` |
+| I4 | Datos de otros mods del título: `sdmc:/Orochi/` (log de Orochi) y cualquier carpeta de HoopDX u otros mods (el propietario las indica) | copia + `inv-othermods.tsv` |
+| I5 | Partida: exportación **JKSV** del título | carpeta JKSV + `inv-save.tsv` (hash de cada archivo exportado) |
+| I6 | Lista de packages instalados (ids, versión, ranura) leída de `slots.json` y `levels/` | `packages-before.txt` |
+| I7 | Versión de Atmosphère, firmware y juego (Build ID `03FF4A3B…`) | texto/foto |
 
-## 2. Registros que hay que recoger en cada fase
+- Dos copias en el PC, en discos distintos. Un `MANIFEST.sha256` firma todo `baseline/`.
+- **Control de volatilidad (Fase 0b).** Determina qué archivos cambian por sí solos con la configuración actual,
+  por ejemplo el log de Orochi, logs de Atmosphère o la propia partida al jugar un nivel nativo:
+  1. Arrancar el juego sin cambiar nada y jugar un nivel nativo.
+  2. Cerrar y volver a inventariar.
+  3. El resultado es `volatile-allowlist.txt`: rutas y, para la partida, desplazamientos de bytes que cambian en
+     uso normal.
+  - Sin esta lista no hay forma de distinguir el progreso normal de un cambio causado por la prueba.
 
-- Sólo para los perfiles activos posteriores, `sd:/groove/log/ht3.log`, copiado al PC tras cada fase y renombrado `F<n>-ht3.log`.
-- `sd:/atmosphere/crash_reports/` y `sd:/atmosphere/fatal_reports/`: listado y archivos nuevos. Si aparece alguno,
-  se aborta.
-- Inventario con hash de `atmosphere/contents/0100D9F01D474000/` y de `groove/` tras cada fase. Se compara con el
-  anterior; sólo pueden cambiar los archivos esperados de la fase.
-- Notas de lo observado: pantalla, música, retorno al mapa y posición del cursor. Grabar vídeo es opcional y no
-  debe publicarse si muestra recursos del juego.
-- Al publicar: sólo extractos anonimizados del log y hashes. Ningún binario ni captura del juego.
+## 2. Registros por fase
 
-## 3. Fase 0 — línea base de fábrica (sin módulo Groove)
+- `ht3.log` del motor: sólo en los perfiles activos (fase 2 y siguientes). Es el de la raíz de diagnóstico, o
+  `sd:/groove/log/ht3.log` si no existe raíz aislada. El perfil observe-only no lo genera.
+  Se copia al PC como `F<n>-ht3.log`. Si el propietario ya tenía un `ht3.log`, se restaura en §9.
+- `atmosphere/crash_reports/` y `fatal_reports/`: archivos nuevos. Si aparece alguno, se aborta.
+- Inventario completo I1–I5 tras cada fase y diff contra la fase anterior y contra `baseline/`.
+- JKSV: exportación al **inicio y al final** de cada fase. Comparación **byte a byte** de cada archivo exportado,
+  además del progreso visible (récords y medallas del Remix 21 nativo, HT2, Remix 8). Las diferencias fuera de
+  `volatile-allowlist` son hallazgo y aborto.
+- Al publicar: sólo extractos anonimizados y hashes. Ningún binario, captura de recursos del juego ni partida.
 
-1. Comprobar que el inventario coincide con P5 y que no existe el slot propio.
-2. Arrancar el juego. Jugar un nivel nativo: finalizar y reintentar desde la pausa. Jugar el **Remix 21 nativo**:
-   finalizar y salir.
-3. Anotar el estado visual de las celdas (0,9,0) y (0,9,1) del mapa: vacías o lo que se vea.
+## 3. Fase 0 — línea base de la configuración actual
 
-**Pasa si:** todo funciona y no aparecen crash reports nuevos. **Aborta si:** el juego ya falla sin módulo. En ese
-caso no se continúa.
+Con los mods existentes y sin módulo nuevo:
+1. Jugar un nivel nativo (finalizar y reintentar), el Remix 21 nativo y el contenido propio del propietario
+   (sus niveles HT3/Multi y lo que aporten Orochi y HoopDX).
+2. Anotar las celdas (0,9,0) y (0,9,1).
 
-## 4. Fase 1 — sólo observación (sin autorización física)
+**Pasa si:** todo funciona como siempre. **Aborta si:** ya falla antes de cambiar nada.
 
-El perfil aislado se compila con `--observe-only`. Su único resultado es
-`groove_observation` en la RAM propia del módulo. Contiene cinco u32
-(version, status, checked, mismatches, firstMismatch). Status 4 indica que el
-prefijo esperado de Build ID y todas las parejas de instrucciones coincidieron
-durante hkMain. Status 1, 2 y 3 indican respectivamente main ausente, identidad
-distinta y discrepancia de firmas. Status 0 carece de resultado completo.
+## 4. Fase 1 — observación (sin hooks)
 
-No genera ht3.log ni usa nn::fs. El registro es efímero. Antes de autorizar
-la fase física se necesita un lector acreditado para esa misma instancia,
-vinculado al hash del módulo y al símbolo del ELF exacto. El arranque normal
-por sí solo no confirma el resultado. Una coincidencia durante hkMain tampoco
-excluye que Orochi instale algo más tarde. Conservar las condiciones P1–P10.
+- `hkMain` se ejecuta en la inicialización de rtld, **antes de `nninitStartup`**. Ahí no se puede usar `nn::fs` y
+  no se acepta un hook encubierto para volcar el log.
+  - El modo "log-only" del motor de producción instala un hook en el ctor HT2 cuando fallan las firmas
+    (`main.cpp`, rama `checkSignatures()` de `hkMain`). Por eso el motor de producción **no** sirve como
+    observación.
+- **1a (permitida en cuanto se autorice):** observación externa sin módulo nuevo.
+  - Leer en el PC, sin escribir nada, el inventario I1/I2/I4.
+  - Ejecutar `tools/compat_inventory.py` sobre la **copia** del PC.
+  - Hacer el análisis estático de `OROCHI_HOOPDX_COMPAT.md` §7.
+  - No se carga ningún binario nuevo.
+- **1b (condicional):** perfil `--observe-only` de Codex (`bd8a5be`, `engine/src/observe.cpp`).
+  - Su único resultado es `groove_observation`, en la RAM propia del módulo. Son cinco u32: `version`, `status`,
+    `checked`, `mismatches` y `firstMismatch`.
+  - Valores de status:
+    - **4**: el prefijo del Build ID y las 93 parejas de firmas coinciden durante `hkMain`;
+    - **1**: falta main;
+    - **2**: el Build ID es distinto;
+    - **3**: hay discrepancias de firmas;
+    - **0**: no hay resultado completo.
+  - Lo verificó la auditoría GE-152 sobre el ELF de `bd8a5be`:
+    - **cero** hooks, trampolines o escrituras de código;
+    - sin `nn::fs`;
+    - sin alias RW del loader;
+    - sólo lectura de `.text` de main;
+    - un `QueryMemory` de solo lectura en `initModuleList`;
+    - el ctor estático de `sm` sólo registra un `atexit`, que es un `ret` vacío, y no hace IPC.
+  - El registro es **efímero**: no genera `ht3.log` ni escribe en la SD. Sin un lector acreditado para esa misma
+    instancia, vinculado al hash del módulo y al símbolo del ELF exacto, la fase 1b sólo aporta "arranca y se
+    comporta igual".
+  - Un status 4 durante `hkMain` tampoco excluye que un módulo cargado después (HoopDX en `subsdk5`) o un hook
+    tardío de Orochi modifique esos sitios.
+  - **Bloqueada** hasta que GE-154 acredite el lector.
+  - El módulo observe-only ocupa el slot propio. El `subsdk4` anterior se respalda y se restaura igual que en
+    §9.3.
 
-## 5. Fase 2 — hooks instalados, sin paquetes (motor inerte)
+**Pasa si:** el comportamiento es idéntico a la fase 0 y los inventarios sólo difieren en `volatile-allowlist`.
 
-- Módulo de producción aprobado (P7), sin paquetes instalados y sin `engine.json`.
+## 5. Fase 2 — hooks instalados, motor inerte
 
-1. Arrancar. Jugar un nivel nativo: finalizar, abandonar y Reintentar. Jugar el Remix 21 nativo: finalizar y
-   Reintentar.
-2. Mirar (0,9,0) y (0,9,1): deben verse como en la fase 0, porque V0 sin ranuras las devuelve vacías.
+- Módulo de producción aprobado (hash P7 de la autorización) en el slot propio.
+- `subsdk4` anterior respaldado. Sin paquetes nuevos y sin `engine.json` nuevo.
+
+1. Repetir la fase 0 completa, incluidos los niveles propios del propietario.
 
 **Pasa si:**
-- el log muestra `B2 hooks … ACTIVE` y `v0 hooks … ACTIVE`;
+- el log muestra `B2 hooks … ACTIVE` y `v0 hooks … ACTIVE`, o el aviso de hook ajeno en los hooks cosméticos
+  (`OROCHI_HOOPDX_COMPAT.md`);
 - todas las decisiones B2 son NoSession;
-- no hay `SAFE STOP`;
-- los niveles nativos y el Remix 21 nativo funcionan, incluido el Retry nativo;
-- las celdas se ven igual que en la fase 0;
-- no aparecen crash reports;
-- sólo cambia `groove/log/`.
+- no hay `SAFE STOP` ni crash reports;
+- el Retry nativo funciona;
+- (0,9,x) se ve igual que en la fase 0;
+- el diff de inventario se limita a `volatile-allowlist` y al log del motor.
 
-**Aborta si:** hay cualquier safe-stop o crash, el Remix 21 nativo cambia, o (0,9,x) se ve distinta (hallazgo N6).
+**Aborta si:** se cumple cualquier otra condición.
 
-## 6. Fase 3 — Custom Remix A (perfil `--volatile-diagnostic`: sin progreso persistente)
+## 6. Fase 3 — Custom Remix A (perfil de diagnóstico explícito)
 
-**Preparación:**
-- Instalar los paquetes A (ranura 0) y B (ranura 1) con Groove Installer (GE-155) desde el kit con hash aprobado.
-- Escribir `engine.json` sólo si la autorización lo indica expresamente; no hay herramienta oficial todavía.
+- **Requisito previo:** un perfil de diagnóstico con raíz aislada y declaración explícita (§0.3/§0.4).
+  Sin marker fabricado.
+- Si GE-155 no permite instalar sin `engine.json` de producción, esta fase queda **bloqueada** hasta que exista un
+  modo de diagnóstico revisado.
+- Los paquetes A/B usan ids propios del kit. Si las ranuras 0/1 ya tienen packages del propietario, **no** se
+  reasignan; se usa la raíz aislada o se para.
 
 **Pasos:**
 
-1. **3a Finalizar.** Lanzar (0,9,0) y jugar hasta el final.
-   - Log esperado, en orden: `v0: map init … configured=1`, `v0: construct ok id=<A>`, `B2 open … kind=r21`,
-     `v0: finish confirmed=1`, `exit: quit to return scene`, `B2 barrier … passed=1`, `v0: quiesced=1 aborted=0`.
-   - Debe volver al mapa con el cursor en (0,9,0).
-2. **3b Abandonar.** Pausa → Salir. Mismo log con `aborted=1`. Vuelve al mapa.
-3. **3c Reintentar** (decisión del propietario: debe recargar el MISMO Custom Remix).
-   - Pausa → Reintentar a mitad de canción.
-   - Esperado:
-     - log `v0: quiesced=1 aborted=1`;
-     - un **segundo** `v0: construct ok id=<A>` con la misma id;
-     - `B2 open` con `gen` +1;
-     - la misma música y el mismo timeline de A, **nunca** el Remix 21 original.
-   - Después, Reintentar **dos veces más** y terminar el último intento.
-4. **3d Reintentar justo al final** (riesgo B1 de la auditoría).
-   - Sólo si B1 está corregido en el build aprobado. Si no lo está, **no ejecutar** este paso.
+1. **3a Finalizar.**
+   - Log esperado: `construct ok id=<A>`, `B2 open … r21`, `finish confirmed=1`, `exit: quit`, `B2 barrier …
+     passed=1`, `quiesced=1 aborted=0`.
+   - Vuelve al mapa con el cursor en (0,9,0).
+2. **3b Abandonar.** Pausa → Salir. Mismo log con `aborted=1`.
+3. **3c Reintentar.** Pausa → Reintentar a mitad de canción.
+   - Debe aparecer un segundo `construct ok id=<A>` con la misma id y `gen` +1.
+   - Debe sonar y jugarse **A**, nunca el Remix 21 original.
+   - Después, dos Retry más y terminar.
+4. **3d Reintentar en el último compás.**
+   - B1 está corregido en `bd8a5be`: la emulación pasa A/B y x1/x2/x3 (`reports/AUDIT/PR9_bd8a5be.md`).
+   - En la consola se confirma con el ELF exacto aprobado.
 
 **Pasa si:**
-- todo lo anterior se cumple;
-- no hay `SAFE STOP`, `REFUSED` ni crash reports;
-- en el log no aparece ninguna línea "native REMIX_21" durante la sesión;
-- los récords nativos del Remix 21 no cambian en el juego;
-- sólo cambian `groove/log/` y los archivos del instalador.
+- no hay `SAFE STOP` ni crash reports;
+- no aparece "native REMIX_21" durante la sesión;
+- la partida JKSV es idéntica byte a byte salvo `volatile-allowlist`;
+- no hay escrituras GSV en el perfil de diagnóstico;
+- `sd:/groove/` del propietario no cambia (raíz aislada).
 
-**Aborta si:**
-- suena o se juega el Remix 21 original tras lanzar A o tras Reintentar;
-- hay un cuelgue de más de 30 s, un crash o un safe-stop;
-- se pierde el retorno al mapa;
-- cambian récords o medallas nativas;
-- aparece una escritura en SD inesperada.
+**Aborta si:** suena el Remix 21 original, hay cuelgue de más de 30 s, crash o safe-stop, se pierde el retorno al
+mapa, cambia la partida o aparece una escritura inesperada.
 
 ## 7. Fase 4 — Custom Remix B y A→B→A
 
-1. Repetir 3a–3c con (0,9,1) y `id=<B>`.
-2. Sin reiniciar la consola, hacer A → B → A. Esto sólo es válido en el perfil volátil (VolatileClosed).
-   - En el perfil persistente, el segundo lanzamiento se rechaza mientras H9 esté Pending. Ese rechazo es correcto
-     y se anota como tal, no como fallo.
+1. Repetir 3a–3d con (0,9,1).
+2. Hacer A→B→A sin reiniciar: sólo en el perfil de diagnóstico volátil.
+   - En el perfil persistente, el segundo lanzamiento rechazado mientras H9 está Pending es lo correcto.
 
-**Pasa si:** se cumplen los mismos criterios que en la fase 3 y se juegan las tres sesiones.
+**Pasa si:** se cumplen los mismos criterios que en la fase 3.
 
-## 8. Fase 5 — retorno a estado de fábrica (rollback ensayado)
+## 8. Fase 5 — rollback ensayado
 
-Ejecutar §9 completo y repetir la fase 0. Debe dar el mismo resultado que la línea base.
+Ejecutar §9 y repetir la fase 0. El resultado debe ser igual que la línea base.
 
-## 9. Rollback exacto (restaura el estado de fábrica)
+## 9. Rollback selectivo y verificado (con el juego cerrado)
 
-Se ejecuta con el juego **cerrado** y siempre que se cumpla un criterio de aborto.
+1. **Inventario post-prueba** de I1–I5 (`post/`).
+   - Se compara con `baseline/` y se clasifica cada ruta en una de cuatro categorías: **añadida**, **modificada**,
+     **borrada** o **igual**.
+2. **Archivos añadidos.**
+   - Se borran **sólo** si su ruta y su hash están en `test-added.tsv`. Esa lista contiene los archivos que copiamos
+     nosotros (módulo con hash P7, paquetes del kit) y los que generaron el motor o el instalador en la raíz de
+     diagnóstico.
+   - Un archivo añadido que no está en la lista **no se borra**. Se para y se consulta al propietario.
+   - Nunca se borra una carpeta completa. Se borran las carpetas que hayan quedado vacías **sólo** si no existían en
+     `baseline/`.
+3. **Archivos modificados**, por ejemplo `subsdk4`, `ht3.log`, `slots.json` o cualquier archivo de `groove/` del
+   propietario:
+   1. Copiar la versión post-prueba al PC como evidencia.
+   2. Restaurar los bytes de `baseline/`.
+   3. Verificar el sha256.
+4. **Archivos borrados.** Restaurar desde `baseline/` y verificar el hash.
+5. **Packages.**
+   - Los packages A/B de prueba se desasignan con Groove Installer y sólo si no estaban en `packages-before.txt`.
+   - Los packages preexistentes **no se desinstalan nunca**. Si su estado cambió, se restauran sus archivos por hash
+     (paso 3).
+   - El estado interno del instalador (`.installer.mutex`, `.installer/lock`, `journal.json`) no se edita a mano.
+     Si hay transacción pendiente, se para y se usa la recuperación revisada de GE-155.
+   - Si al final hace falta, se restauran byte a byte desde `baseline/` sólo con el instalador inactivo y sin
+     journal pendiente.
+6. **Partida.**
+   - Se exporta con JKSV y se compara byte a byte con la exportación previa a la primera fase con módulo.
+   - **Sólo si cambió** fuera de `volatile-allowlist` se restaura la exportación de P0 con JKSV → Restore. Antes se
+     conservan ambas versiones en el PC.
+   - Si no cambió, no se restaura nada.
+7. **Verificación final.**
+   - Nuevo inventario I1–I5 tras el reinicio y la fase 0 de control.
+   - Debe coincidir **exactamente** con `baseline/`, salvo las rutas de `volatile-allowlist`.
+   - Cualquier otra diferencia deja el rollback como **no completado**: se repite el paso 3 o se consulta.
+   - Se publica `rollback-verify.txt`: diff vacío o sólo rutas permitidas, con hashes.
 
-1. Calcular el sha256 del archivo del slot propio. Si coincide con P7, borrar **sólo** ese archivo.
-   - Si no coincide, o si hay archivos ajenos nuevos, **parar** y no borrar nada más.
-   - Si P5 tenía un archivo en ese slot (no debería, por P6), restaurarlo desde la copia del PC.
-2. Comparar `atmosphere/contents/0100D9F01D474000/` con `inventory-before.txt`. Debe coincidir byte a byte.
-   Cualquier diferencia se restaura desde el ZIP de P4.
-3. Datos Groove:
-   - Desinstalar A/B con Groove Installer. Respeta su mutex y su journal; no se borra `.installer/lock` a mano.
-   - Para volver al estado anterior a P8, mover `sd:/groove/` completo al PC como evidencia, incluidos el log, los
-     custom-saves, los recibos y los datos corruptos si los hay. Así queda como en `groove-before.txt`.
-4. Partida:
-   - Exportar con JKSV la partida actual y comparar el progreso visible (récords y medallas del Remix 21, niveles).
-   - Si cambió algo atribuible al experimento, restaurar la copia JKSV de P3 con JKSV → Restore.
-   - Conservar ambas copias en el PC.
-5. Reiniciar la consola y ejecutar la fase 0. Debe ser idéntica a la línea base, sin crash reports nuevos.
-6. Publicar el resultado: hashes, inventario antes/después y extractos del log. Ningún binario.
+## 10. Bloqueos antes de autorizar
 
-## 10. Bloqueos conocidos antes de autorizar
-
-- Hallazgos B1 y B2 de `reports/AUDIT/PR9_d7dba85.md`.
-- Captura física del registro RAM de observe-only pendiente.
-- syncDirectory no acreditado: sólo el perfil volátil permite A→B→A.
-- tx-ID no único entre reinicios.
-- Exclusión multinúcleo y join Horizon no acreditados.
-- Pila transitiva no acotada.
-- Visibilidad de (0,9,x) e IPS sin verificar.
-- Inventario real del slot y coexistencia con Orochi (P6, P10).
+- ~~B1/B2~~: corregidos en `bd8a5be` y verificados en emulación (`reports/AUDIT/PR9_bd8a5be.md`).
+- Lector acreditado del registro RAM de observe-only (§4), o aceptar sólo la observación externa.
+- Perfil de diagnóstico explícito con raíz aislada y modo de instalación sin marker de producción
+  (Codex + GE-155).
+- `OROCHI_HOOPDX_COMPAT.md`:
+  - inventario real de sólo lectura del exefs;
+  - hooks de HoopDX (desconocidos);
+  - versión efectiva de Orochi.
+- syncDirectory, tx-ID entre reinicios, exclusión multinúcleo, join Horizon y pila transitiva.
+- Aprobación GE-154 y autorización explícita del propietario con hashes exactos.

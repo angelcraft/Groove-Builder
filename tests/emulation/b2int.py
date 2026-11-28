@@ -540,6 +540,28 @@ def v0_retry_after_finish(slot="A"):
         assert {k:v for k,v in m.sd.files().items() if not k.startswith("groove/log/")} == {
             k:v for k,v in initial_files.items() if not k.startswith("groove/log/")}
     return st
+def v0_retry_finish_frame_then_finish(slot="A", repeats=1):
+    """Grok audit: Retry in the finish frame `repeats` times, then let the last attempt finish and return to the map.
+    Exactly one result may reach H9 (the last attempt); no GSV/SD writes during play and the native blob is intact."""
+    env = Env("R21", v0=True); h, m = env.h, env.m; st = {"rounds": []}
+    files0 = m.sd.files(); blob0 = blob(env)
+    mp = v0_map(env); map_init(env, mp); confirm(env, mp, slot); h.call(MAP_DTOR, mp)
+    b = env.build()
+    for _ in range(repeats):
+        env.run_to_finish(b, "5gMRunE"); native_retry(env, b); ok = ok_teardown(env.destroy(b)); nb = len(m.breaks)
+        try: b = env.build()
+        except BudgetExhausted: b = None
+        st["rounds"].append({"teardown_ok": ok, "safe_stop": len(m.breaks) > nb,
+                             "diverted": bool(b) and h.rq(m.g("11gMultiStageE")) == b["stage"]})
+        if not b or len(m.breaks) > nb: return st
+    env.run_to_finish(b, "5gMRunE"); st["final_teardown_ok"] = ok_teardown(env.destroy(b))
+    st["cursor"] = tuple(map_back(env, mp)[:3]); st["phase_after_return"] = env.phase_after_return
+    st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
+    files1 = m.sd.files()
+    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith("groove/log/"))
+    st["blob_changed"] = [i for i, (x, y) in enumerate(zip(blob0, blob(env))) if x != y and i not in range(0x18, 0x1c)]
+    st["breaks"] = len(m.breaks); st["nullcalls"] = dict(m.nullcalls)
+    return st
 def v0_ctor_without_retry_bit(slot="A", stale=False):
     """A REMIX_21 ctor during an in-play custom session without the native retry bit (not a pause Retry)."""
     env = Env("R21", v0=True); h, m = env.h, env.m; st = {}
@@ -653,6 +675,17 @@ for slot in ("A", "B"):
     if "error" not in r:
         check(not r["safe_stop_at_ctor"] and r["diverted"] and r["multiV0"] == 1 and len(set(r["construct_ids"])) == 1 and len(r["construct_ids"]) == 2,
               r["tag"] + ": Retry after finish tick did not reload the same Custom Remix " + str({k: r[k] for k in ("safe_stop_at_ctor", "diverted", "construct_ids")}))
+for slot, n in (("A", 1), ("B", 1), ("A", 3), ("B", 2)):
+    r = case(f"V0/{slot}/finish-frame retry x{n} -> finish (Grok audit)", lambda: v0_retry_finish_frame_then_finish(slot, n))
+    if "error" not in r:
+        check(len(r["rounds"]) == n and all(x["teardown_ok"] and not x["safe_stop"] and x["diverted"] for x in r["rounds"]),
+              r["tag"] + ": retry rounds " + str(r["rounds"]))
+        check(r.get("final_teardown_ok") and tuple(r.get("cursor") or ()) == tuple(SLOTS[slot]) and r.get("phase_after_return") in (4, 6),
+              r["tag"] + ": final teardown/map return/H9 " + str({k: r.get(k) for k in ("final_teardown_ok", "cursor", "phase_after_return")}))
+        check(len(r.get("construct_ids", [])) == n + 1 and len(set(r.get("construct_ids", []))) == 1,
+              r["tag"] + ": not the same Custom Remix " + str(r.get("construct_ids")))
+        check(r.get("sd_changed") == [] and r.get("blob_changed") == [] and r.get("breaks") == 0 and not r.get("nullcalls"),
+              r["tag"] + ": GSV/SD/blob/safe-stop " + str({k: r.get(k) for k in ("sd_changed", "blob_changed", "breaks", "nullcalls")}))
 r = case("V0/A/ctor in session without retry bit (audit)", v0_ctor_without_retry_bit)
 if "error" not in r:
     check(not r["diverted"] and (r["safe_stop_at_ctor"] or r["refused"]), r["tag"] + ": native REMIX_21 ran in place of the Custom Remix " + str(r))
