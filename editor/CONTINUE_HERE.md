@@ -5,7 +5,7 @@ Integración local en gemini/visual-editor a partir de f28f266 y del ZIP (6), SH
 - Windows con Node 24 y npm: ejecutar Start-Groove-Builder.cmd y abrir http://localhost:4173. Para Drive, copiar .env.example a .env.local antes de compilar y rellenar el ID OAuth de cliente web. Habilitar Drive API y autorizar http://localhost y http://localhost:4173 como orígenes JavaScript. La importación desde disco funciona sin ID.
 - Android: servir dist en un origen HTTPS y abrirlo en Chrome para instalar la PWA. Autorizar ese origen en el mismo cliente OAuth si se usa Drive. El acceso por IP de la LAN con HTTP no sirve como prueba de instalación PWA.
 - Pruebas: npm test, npm run typecheck y npm run build. La comparación Python usa el commit ff2adc2a186cfc3e1a15ca1957d673cf7f230dc2. Se puede indicar un directorio con los dos archivos de referencia de ese commit mediante GROOVE_REFERENCE_DIR y un ejecutable Python 3 mediante GROOVE_PYTHON.
-- GE-155: npm run verify:ge155 usa el corpus de d3c971f incluido por referencia en el ZIP. La conformidad con todo el corpus de la punta de la PR #8 sigue pendiente. El registro npm está bloqueado en esta sesión. Quedan por probar build, apertura de Chrome/PWA y consentimiento real de Drive.
+- GE-155: npm run verify:ge155 usa el corpus de 4ef9746 incluido por referencia en el ZIP. Verificado contra 4ef9746: 3 paquetes válidos, 113 inválidos y 4 exportaciones runtime aceptadas. npm ci, typecheck, build y 15 pruebas completados en Linux con Node 24. El build genera manifiesto y service worker. Quedan por probar instalación en Android y consentimiento real de Drive.
 - Recursos originales: en romfs/graph/scene/ring/type_00, main.tex es Zstandard y se descomprimió de 247104 a 4577280 bytes. El contenido empieza por 40 40 00 10 y no presenta cabecera BNTX, FRES, FLYT o FLAN. main.spr mide 55271 bytes y empieza por 00 00 00 00 3d 00 00 00. Las pruebas de los cuatro formatos Nintendo usan muestras sintéticas. Para una escena fiel queda extraer píxeles y cuadros originales del par .tex/.spr y contrastarlos con fotogramas del juego. La escena vectorial heredada es una previsualización aproximada.
 
 ## Notas del ZIP de Gemini
@@ -53,7 +53,7 @@ Estado actual del desarrollo del editor visual **Groove Builder** para **Rhythm 
   - **`src/audio/rhythmAudio.ts`**: `preflightAudioContainer` previo a `decodeAudioData` (validación mágica WAV/FLAC/OGG/MP3/AAC/M4A, límite comprimido `16 MiB` SFX / `48 MiB` BGM, y límites por cabecera en WAV/FLAC; documentado con honestidad que MP3/OGG/M4A no exponen duración total antes de `decodeAudioData`, aplicándose topes post-decodificación antes de retener). Límites BGM (`<= 600s` / `<= 128 MiB` PCM), `auditionBufferOnce` con operador `||` (`<= 300s` / `<= 32 MiB` PCM), caché LRU SFX `BoundedAudioBufferCache`, y `AudioDecodeLimiter` (máx. `2` decodificaciones simultáneas y corte tras `5` fallos repetidos / skip por `assetId` fallido).
   - Resolución desambiguada de atlas acompañantes por directorio+archivo (`resolveAtlasTargetAsset`) y detección explícita de ambigüedad multi-juego en `suggestAssetAssociation`.
   - Aislamiento estricto: `.gitignore` bloquea recursos locales/Switch, la bóveda nunca entra en `dist/` ni en el ZIP de código fuente, y los paquetes `.groove` runtime exportan únicamente `manifest.json` + `timeline.{gtf|gtl}`.
-  - **Importador de Google Drive (`src/engine/driveConnector.ts` + `src/components/DriveAssetBrowser.tsx`)**: Conexión cliente-only de solo lectura vía Firebase Auth (token OAuth estrictamente en memoria) para navegar e importar archivos de la carpeta `RhythmGrooveDecompiled` del usuario directamente a IndexedDB local bajo los mismos límites y validaciones.
+  - **Importador de Google Drive (`src/engine/driveConnector.ts` + `src/components/DriveAssetBrowser.tsx`)**: Conexión cliente-only de solo lectura vía Google Identity Services (token OAuth estrictamente en memoria) para navegar e importar archivos de la carpeta `RhythmGrooveDecompiled` del usuario directamente a IndexedDB local bajo los mismos límites y validaciones.
 
 ## 4. GE-157 — Previsualización Visual Nativa (`BNTX`/`BFLYT`/`BFLAN`/`BFRES` + Hoop Trundling `RING`)
 - **`src/engine/switchFormats.ts`**: Lectores y decodificadores binarios clean-room con límites estrictos de seguridad:
@@ -78,3 +78,17 @@ npm run build         # Vite + PWA (Windows/Android)
 - El motor nativo C++ (`engine/`) de `work/groove-engine-v0.5.0` no ha sido modificado.
 - No se han realizado pruebas en consola Nintendo Switch ni compilación nativa ARM64 (fuera de alcance en este entorno).
 - El código fuente limpio completo se exporta en `public/groove-builder-source.zip` (incluyendo `package-lock.json` e informes `reports/GE-153/`), excluyendo `node_modules`, `dist`, credenciales y recursos propietarios.
+
+### Extracción local de Hoop Trundling
+
+Con pita v0.1.0-e4c0f8bb y Pillow se verificó en Windows que el par
+original main.tex / main.spr de type_00 produce un atlas RGBA de 3360 × 816.
+La extracción usa el SPR contiguo como archivo auxiliar y produce un DDS.
+Para repetirla en una carpeta privada fuera del repositorio:
+
+    pita-cli.exe decode C:/recursos/ring/main.tex C:/recursos/ring/atlas.dds
+    python -c "from PIL import Image; Image.open('C:/recursos/ring/atlas.dds').convert('RGBA').save('C:/recursos/ring/atlas.png')"
+
+La extracción confirma píxeles del atlas. Falta mapear los cuadros y tiempos
+desde SPR e incorporarlos al reproductor. Mantener TEX, SPR, DDS y PNG fuera
+del repositorio y del directorio public del editor.

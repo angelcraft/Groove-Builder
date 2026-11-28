@@ -13,7 +13,7 @@ import {
 } from '../src/engine/groovePackage.ts';
 import { compileGtf } from '../src/engine/gtfEngine.ts';
 
-export const PINNED_GE155_COMMIT = 'd3c971f3862bb6c16cfccd4009bcfb25e37319b6';
+export const PINNED_GE155_COMMIT = '4ef974635a691d95ba59c90853c4bcc17fdfcfaf';
 const EXPECTED_VALID_COUNT = 3;
 const EXPECTED_INVALID_COUNT = 113;
 const DEFAULT_REPO_URL = 'https://github.com/angelcraft/Groove-Builder.git';
