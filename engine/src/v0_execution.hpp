@@ -41,9 +41,9 @@ public:
   phase=ExecutionPhase::Running;return true;
  }
  bool retry(StageToken old,uint64_t next,uint64_t tx){
-  if(!matches(old)||phase!=ExecutionPhase::Running||!quiet||!aborted||finished||returned||
+  if(!matches(old)||phase!=ExecutionPhase::Running||!quiet||!aborted||returned||
      intentReady||next<=serial||!tx||tx==transaction)return false;
-  serial=next;transaction=tx;owner={0,next};quiet=aborted=false;phase=ExecutionPhase::Armed;
+  serial=next;transaction=tx;owner={0,next};pending={};intentReady=finished=aborted=quiet=returned=false;phase=ExecutionPhase::Armed;
   return true;
  }
  bool closeVolatile(StageToken t){
@@ -52,7 +52,7 @@ public:
  }
  bool matches(StageToken t)const{return owner.stage&&t.stage==owner.stage&&t.session==owner.session;}
  bool confirmFinish(StageToken t){if(!matches(t)||phase!=ExecutionPhase::Running||quiet||returned||aborted)return false;finished=true;return true;}
- bool confirmAbort(StageToken t){if(!matches(t)||phase!=ExecutionPhase::Running||quiet)return false;aborted=true;return true;}
+ bool confirmAbort(StageToken t){if(!matches(t)||phase!=ExecutionPhase::Running||quiet)return false;finished=false;aborted=true;return true;}
  bool quiesced(StageToken t){
   // Notification from a proven owner boundary, NOT an implementation of native join.
   if(!matches(t)||phase!=ExecutionPhase::Running||(!finished&&!aborted))return false;quiet=true;return true;

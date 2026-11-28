@@ -441,7 +441,7 @@ def v0_session(slot, mode, k=3):
     h.exits.clear(); st["second_launches"] = len(confirm(env, mp, "B" if slot == "A" else "A"))
     st["nullcalls"] = dict(m.nullcalls); st["unmapped"] = h.unmapped[:3]
     return st
-def custom_retry():
+def custom_retry(slot="A"):
     """Drive the native ctor after B2 with the documented retry bit set.
     Input delivery / lifetime of this bit on Horizon remains a separate gate.
     """
@@ -449,20 +449,20 @@ def custom_retry():
     h, m = env.h, env.m
     mp = v0_map(env)
     map_init(env, mp)
-    assert len(confirm(env, mp, "A")) == 1
+    assert len(confirm(env, mp, slot)) == 1
     h.call(MAP_DTOR, mp)
     first = env.build()
     generation = m.b2()["gen"]
-    env.tick(first, 3)
+    env.tick(first, 2)
     assert not mrun_field(env, 3)
-    h.wi(env.flags, h.ri(env.flags) | 1)
+    native_retry(env, first)
     assert ok_teardown(env.destroy(first))
     assert not m.b2()["active"]
     second = env.build()
     assert m.u8("8gMultiV0E") and m.b2()["gen"] == generation + 1
     assert env.run_to_finish(second, "5gMRunE") is not None
     assert ok_teardown(env.destroy(second))
-    assert tuple(map_back(env, mp)[:3]) == SLOTS["A"]
+    assert tuple(map_back(env, mp)[:3]) == SLOTS[slot]
     assert not any(path.startswith("groove/custom-saves/") for path in m.sd.files())
     assert not m.breaks and not m.nullcalls and not h.unmapped
     return {"first_generation": generation, "second_generation": m.b2()["gen"]}
@@ -518,6 +518,7 @@ def v0_retry(slot, retries=1, final="finish", late=False, recognized=True, k=2):
 def v0_retry_after_finish(slot="A"):
     """Pause Retry processed in the same frame as the finish tick (finish confirmed, customExit already requested)."""
     env = Env("R21", v0=True); h, m = env.h, env.m; st = {}
+    initial_blob = blob(env); initial_files = m.sd.files()
     mp = v0_map(env); map_init(env, mp); confirm(env, mp, slot); h.call(MAP_DTOR, mp)
     b = env.build(); st["ticks"] = env.run_to_finish(b, "5gMRunE"); st["finished"] = mrun_field(env, 3)
     native_retry(env, b); st["teardown"] = env.destroy(b); nb = len(m.breaks)
@@ -527,12 +528,23 @@ def v0_retry_after_finish(slot="A"):
     st["multiV0"] = m.u8("8gMultiV0E"); st["diverted"] = bool(b2) and h.rq(m.g("11gMultiStageE")) == b2["stage"]
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
     st["v0_log"] = [l for l in (m.sdlog() + m.log()).splitlines() if "v0:" in l or "SAFE" in l][-6:]
+    if st["diverted"]:
+        # Abandon the new attempt before it can finish. The previous finish
+        # must not survive rearming or enter H9 on behalf of the new Stage.
+        assert not mrun_field(env, 3)
+        assert ok_teardown(env.destroy(b2))
+        assert tuple(map_back(env, mp)[:3]) == SLOTS[slot]
+        after = blob(env)
+        assert all(a == b for i,(a,b) in enumerate(zip(initial_blob,after)) if i not in range(0x18,0x1c))
+        assert not any(op for op in m.sd.mutations if "custom-saves" in str(op))
+        assert {k:v for k,v in m.sd.files().items() if not k.startswith("groove/log/")} == {
+            k:v for k,v in initial_files.items() if not k.startswith("groove/log/")}
     return st
-def v0_ctor_without_retry_bit(slot="A"):
+def v0_ctor_without_retry_bit(slot="A", stale=False):
     """A REMIX_21 ctor during an in-play custom session without the native retry bit (not a pause Retry)."""
     env = Env("R21", v0=True); h, m = env.h, env.m; st = {}
     mp = v0_map(env); map_init(env, mp); confirm(env, mp, slot); h.call(MAP_DTOR, mp)
-    b = env.build(); env.tick(b, 2); h.wi(env.flags, h.ri(env.flags) & ~1)
+    b = env.build(); env.tick(b, 2); h.wi(env.flags, (h.ri(env.flags) & ~1) | int(stale))
     h.wi(b["seq"] + 0x18, RET_SCENE); h.wi(b["mgr"] + 0x18, h.ri(b["seq"] + 8))
     st["teardown"] = env.destroy(b); nb = len(m.breaks)
     try: b2 = env.build(); st["returned"] = True
@@ -625,15 +637,8 @@ def chk_retry(r, n, final):
     check(r["sd_changed"] == [] and r["blob_changed"] == [], t + ": SD/blob changed")
     check(r["v0_phase_after_map_return"] == 4, t + ": H9 not Pending after map return")
     check(r["faults"] == 0, t + ": V0 dispatcher faults %d" % r["faults"])
-def custom_retry_k2():
-    """custom_retry with 2 ticks before Retry (with 3 ticks the 4-tick Custom Remix has already finished)."""
-    src = custom_retry.__code__
-    env_tick = Env.tick
-    def tick2(s, b, n): return env_tick(s, b, 2 if n == 3 else n)
-    Env.tick = tick2
-    try: return custom_retry()
-    finally: Env.tick = env_tick
-case("V0/retry/immutable-A (k=2, audit)", custom_retry_k2)
+case("V0/retry/immutable-A (k=2, audit)", custom_retry)
+case("V0/retry/immutable-B (k=2, audit)", lambda: custom_retry("B"))
 for slot in ("A", "B"):
     r = case("V0/%s/retry->same (audit)" % slot, lambda: v0_retry(slot, 1, "finish"))
     if "error" not in r: chk_retry(r, 1, "finish")
@@ -643,13 +648,18 @@ r = case("V0/B/retry x2 -> abandon (audit)", lambda: v0_retry("B", 2, "abandon")
 if "error" not in r: chk_retry(r, 2, "abandon")
 r = case("V0/A/retry after late spawn (audit)", lambda: v0_retry("A", 2, "finish", late=True))
 if "error" not in r: chk_retry(r, 2, "finish")
-r = case("V0/A/retry in the finish frame (audit)", v0_retry_after_finish)
-if "error" not in r:
-    check(not r["safe_stop_at_ctor"] and r["diverted"] and r["multiV0"] == 1 and len(set(r["construct_ids"])) == 1 and len(r["construct_ids"]) == 2,
-          r["tag"] + ": Retry after finish tick did not reload the same Custom Remix " + str({k: r[k] for k in ("safe_stop_at_ctor", "diverted", "construct_ids")}))
+for slot in ("A", "B"):
+    r = case(f"V0/{slot}/retry in the finish frame (audit)", lambda: v0_retry_after_finish(slot))
+    if "error" not in r:
+        check(not r["safe_stop_at_ctor"] and r["diverted"] and r["multiV0"] == 1 and len(set(r["construct_ids"])) == 1 and len(r["construct_ids"]) == 2,
+              r["tag"] + ": Retry after finish tick did not reload the same Custom Remix " + str({k: r[k] for k in ("safe_stop_at_ctor", "diverted", "construct_ids")}))
 r = case("V0/A/ctor in session without retry bit (audit)", v0_ctor_without_retry_bit)
 if "error" not in r:
     check(not r["diverted"] and (r["safe_stop_at_ctor"] or r["refused"]), r["tag"] + ": native REMIX_21 ran in place of the Custom Remix " + str(r))
+for slot in ("A", "B"):
+    r = case(f"V0/{slot}/stale retry bit with Quit request", lambda: v0_ctor_without_retry_bit(slot, stale=True))
+    if "error" not in r:
+        check(r["safe_stop_at_ctor"] and not r["diverted"], r["tag"] + ": mismatched scene accepted")
 r = case("V0/A->B->A same boot (audit)", v0_aba)
 if "error" not in r:
     vol = r["runs"][0].get("phase_after_return") == 6

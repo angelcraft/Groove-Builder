@@ -217,3 +217,51 @@ Comparar el inventario de hooks de la versión efectiva de Orochi con los sitios
 esta compilación, verificar la instalación parcial, exclusión/vida del grafo,
 join y pila transitiva antes de autorizar una prueba. Para el inventario y
 restauración se mantienen V06_DISTRIBUTION_DRAFT.json y V06_RESTORE_ES.md.
+
+## GE-154 7245553760 — revisión sobre affbff8
+
+H-B2 captura la petición antes de cancelar: bit Retry y coincidencia entre
+ID de la Seq actual, petición de Seq y destino pendiente del SceneMgr. Tras
+quiescencia, Retry prevalece frente a finish. Tras el destructor original se
+rearma el snapshot con nueva generación y transacción. El intento se clasifica
+como abandono y no llega a H9. El siguiente constructor ya recibe Armed; un
+constructor inesperado conserva el safe-stop. No se depende de volver a leer
+el bit después de destruir la Seq. Se reinician las confirmaciones, quiet,
+returned e intent. N2 sigue bloqueado por la vida útil no acreditada.
+
+Pruebas ejecutadas con la herramienta local:
+* 19 unittest Python, 19 casos GTF y siete binarios host ASan/UBSan (LSan
+  desactivado). Se omite el roundtrip opcional de multi_prueba.gtl ausente.
+* Host A/B: finalizar y reintentar en el mismo intento, generación nueva,
+  callback viejo rechazado, finalizar o abandonar el siguiente. Con IO
+  persistente inyectada, reintento seguido de abandono da plays=1, clears=0
+  en cada ID incluso tras repetir H9. A→B→A volátil no modifica GSV.
+* ELF de emulación: dispatcher ARM64, 180 coordenadas y delegación nativa
+  simulada en 178, preservación LR/SP/registros. No prueba funciones del main.
+* Observe-only: fuente y startup separados, sin alias RW prematuros, sin
+  nn::fs ni trampolines. tools/check_observe_arm64.py ejecuta hkMain del ELF
+  contra la tabla de módulos sintética con cuatro casos, comprueba las 93
+  firmas y vigila escrituras (sólo pila y registro propio). Consultar
+  PHYSICAL_VALIDATION_PROTOCOL.md para interpretar el registro efímero.
+* SD: syncCapable es obligatorio para cada proveedor. FileIO comprueba la
+  capacidad también al crear, renombrar y borrar un archivo. No hay prueba de
+  commit de directorio real ni de IDs durables entre reinicios.
+
+T10 privado: se intentó repetir la auditoría, bloqueada antes del primer caso
+por ausencia de /workspace/private/groove/main.img. No se ha actualizado el
+resultado histórico 52/54 de Grokki. Se conservan los 54 casos y se añaden cuatro:
+pausa temprana B, colisión con finish B y bit obsoleto A/B. Comprobar la matriz
+completa en la máquina que conserva el main.img plano del SHA-256
+6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5.
+En este workspace, desde la raíz del checkout:
+
+```sh
+/workspace/toolchain/venv/bin/python tests/emulation/b2int.py \
+  /workspace/private/groove/main.img /workspace/ge151-arbitration-final/build/GrooveHT3.nss \
+  /tmp/pr9-fixture /tmp/ge151-private-results.json
+```
+
+Para repetir sólo A→B→A volátil usar un ELF construido con --emulation y
+--volatile-diagnostic y el filtro B2INT_ONLY='V0/A->B->A'. Sólo el perfil
+--observe-only usa el loader sin alias y excluye el motor de la compilación.
+No hay autorización física ni publicación de binarios.

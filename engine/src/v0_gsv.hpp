@@ -56,7 +56,7 @@ public:
  virtual bool rename(const char*,const char*)=0;virtual bool remove(const char*)=0;
  // GE-154 7241433453: a provider that cannot guarantee directory sync must say so BEFORE any mutation.
  // Default true keeps injected synthetic IO unchanged; FileIO forwards the real provider capability.
- virtual bool syncCapable(){return true;}
+ virtual bool syncCapable()=0;
 };
 struct Paths {char main[160],backup[164],pending[168],temp[168];
  explicit Paths(const char* id){std::snprintf(main,sizeof(main),"custom-saves/%s.gsv",id);std::snprintf(backup,sizeof(backup),"%s.bak",main);std::snprintf(pending,sizeof(pending),"%s.pending",main);std::snprintf(temp,sizeof(temp),"%s.new",main);}

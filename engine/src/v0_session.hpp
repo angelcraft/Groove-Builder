@@ -109,6 +109,7 @@ public:
     }
     bool quiesced(uintptr_t s,bool aborted) {
         if(!session.active || session.stage!=s) return false;
+        if(aborted) session.finishConfirmed=false;
         session.quiescent=true; session.abortConfirmed=aborted || !session.finishConfirmed; return true;
     }
     void mapReturned() { if(session.active) { session.returned=true; snapshotValid=false; } }

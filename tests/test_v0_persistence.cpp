@@ -8,6 +8,7 @@
 #include <cstdio>
 using namespace groove::v0;
 struct FS:gsv::IO {
+ bool syncCapable()override{return true;} // fault-injectable in-memory directory sync
  std::map<std::string,std::vector<uint8_t>> files;
  int fail=-1,step=0;bool held=false;
  bool op(){return step++!=fail;}
@@ -89,7 +90,7 @@ int main(){
  // Shared nn::fs policy: permanent mutex ignored, sentinel gates, no invented sync.
  FileApi api;FileIO<FileApi> policy(api);api.sentinel=true;assert(!policy.lock(A));api.sentinel=false;
  assert(policy.lock(A));assert(!policy.lock(A));uint8_t one=1;assert(!policy.create("custom-saves/org.example.beta.gsv",&one,1));policy.unlock();
- api.syncSupported=false;{auto before=api.store.files;assert(gsv::commit(policy,A,first)==gsv::Status::Pending);assert(api.store.files==before); /* GE-154 7241433453: no SD mutation without accredited sync */}assert(!api.store.files.count(paths.main));api.syncSupported=true;assert(gsv::commit(policy,A,first)==gsv::Status::Committed);
+ api.syncSupported=false;assert(policy.lock(A));assert(!policy.create(paths.pending,&one,1));policy.unlock();{auto before=api.store.files;assert(gsv::commit(policy,A,first)==gsv::Status::Pending);assert(api.store.files==before); /* GE-154 7241433453: no SD mutation without accredited sync */}assert(!api.store.files.count(paths.main));api.syncSupported=true;assert(gsv::commit(policy,A,first)==gsv::Status::Committed);
  // Same session snapshot -> constructor -> confirmed finish -> H9, all in one harness.
  FS fs;Resources resources;resources.package(A,"RING.hoop");resources.package(B,"RING.hoop 2 0");
  resources.files["slots.json"]="{\"format\":\"groove-slots/1\",\"capacity\":2,\"generation\":0,\"slots\":[{\"index\":0,\"coord\":[0,9,0],\"id\":\"org.example.alpha\"},{\"index\":1,\"coord\":[0,9,1],\"id\":\"org.example.beta\"}]}";
@@ -147,6 +148,7 @@ int main(){
    assert(groove_v0_construct_bound_multi(0x9900,0x1234,args));
    auto attempt=diagnostic.token();
    assert(!groove_v0_retry_bound(attempt));
+   assert(groove_v0_finish_token(attempt)); // final-frame Retry wins before H9
    assert(groove_v0_quiet_token(attempt,true));
    const auto original=loader.package[slot].timeline[0];
    loader.package[slot].timeline[0]='!';
@@ -157,12 +159,39 @@ int main(){
    assert(!groove_v0_finish_token(attempt));
    auto retry=diagnostic.token();
    assert(retry.session>attempt.session && retry.stage!=attempt.stage);
+   assert(!diagnostic.quiesced(retry) && !diagnostic.intent()); // no finish inherited
    assert(groove_v0_finish_token(retry) && groove_v0_quiet_token(retry,false));
    assert(!groove_v0_retry_bound(retry));
    binding::dispatch(Hook::MapReturn,mapFrame);
    assert(groove_v0_persist_bound()==unsigned(gsv::Status::VolatileClosed));
    assert(!groove_v0_session_active() && !diagnostic.intent());
    assert(boundIo.files==beforeVolatile);
+ }
+ // Persistent mock: finish+retry followed by abort records one play and zero
+ // clears. Repeating H9 cannot create a second result for either slot.
+ static Execution ledger;
+ FS durableIo;
+ backend.execution=&ledger;backend.saves=&durableIo;backend.volatileDiagnostic=false;
+ assert(groove_v0_bind(&backend)&&groove_v0_configure_loaded());
+ binding::dispatch(Hook::MapInit,mapFrame);
+ for(int slot:{0,1}){
+   binding::set(binding::map,0x529C,slot);
+   assert(binding::dispatch(Hook::Launch,mapFrame)==77);
+   assert(groove_v0_construct_bound_multi(0x9900,0x1234,args));
+   auto firstAttempt=ledger.token();
+   assert(groove_v0_finish_token(firstAttempt));
+   assert(groove_v0_quiet_token(firstAttempt,true));
+   auto filesBeforeRetry=durableIo.files;
+   assert(groove_v0_retry_bound(firstAttempt));
+   assert(!ledger.intent() && durableIo.files==filesBeforeRetry);
+   assert(groove_v0_construct_bound_multi(0x9910,0x1240,args));
+   assert(!groove_v0_finish_token(firstAttempt));
+   assert(groove_v0_quiet_token(ledger.token(),true));
+   binding::dispatch(Hook::MapReturn,mapFrame);
+   assert(groove_v0_persist_bound()==unsigned(gsv::Status::Committed));
+   assert(groove_v0_persist_bound()==unsigned(gsv::Status::Committed));
+   assert(gsv::load(durableIo,slot?B:A,decoded)==gsv::Status::Loaded);
+   assert(decoded.plays==1 && decoded.clears==0);
  }
  puts("PASS: GSV1/H9 codec, CRC, ID, failures/retry/recovery, lost ack, A/B snapshots, constructor once, tokens and quiescence gating");
 }

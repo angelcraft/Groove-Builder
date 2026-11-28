@@ -1565,11 +1565,7 @@ bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]);
 HkTrampoline r21CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, int c, int d, int e, int f) -> void* {
     if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Running &&
         !gB2.active && !gMultiStage && gV0Exec.suppressNativeProgress()) {
-        LiveEnv env;
-        uint64_t flags=0; uint32_t value=0;
-        if (!env.rd64(gBase+oManager+0x3AA0,flags) || !env.rd32(flags,value) ||
-            !(value&1) || !groove::v0::groove_v0_retry_bound(gV0Exec.token()))
-            b2SafeStop("V0 retry context unverified",nullptr);
+        b2SafeStop("V0 constructor without an approved retry",nullptr);
     }
     if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Armed) {
         if(gMultiStage || gB2.active) b2SafeStop("V0 constructor owner busy",nullptr);
@@ -1733,13 +1729,14 @@ uint64_t v0NewTransaction() {
 template <int N> struct B2Tag {};
 hk::hook::Trampoline<bool (*)(void*)> b2DestroyHook(groove_b2_destroy_entry, B2Tag<0>{});
 // Post-barrier, pre-orig (rev3 §5.4): the only place where a custom session may touch the SD on teardown.
-void b2PostBarrier() {
+void b2PostBarrier(bool retry) {
     if (gB2.kind == groove::b2::Kind::Ht2) {
         if (gRun.started && !gRun.saved) gRun.saved = writeSave() ? 1 : 0;
     } else if (gB2.kind == groove::b2::Kind::R21) {
         if (gMultiV0) {
-            bool q = groove::v0::groove_v0_quiet_token(gV0Exec.token(), !gMRun.finished);
-            logf("v0: quiesced=%d aborted=%d", q, !gMRun.finished);
+            bool q = groove::v0::groove_v0_quiet_token(gV0Exec.token(), retry || !gMRun.finished);
+            if(!q) b2SafeStop("V0 quiet token rejected",nullptr);
+            logf("v0: quiesced=%d aborted=%d retry=%d", q, retry || !gMRun.finished,retry);
         } else if (gMRun.started && !gMRun.saved) {
             gMRun.saved = writeMultiSave() ? 1 : 0;
         }
@@ -1786,6 +1783,15 @@ bool b2DestroyPending(void* mgr, uintptr_t lr) {
     if (d == groove::b2::Decision::NoSession || d == groove::b2::Decision::Foreign || d == groove::b2::Decision::NoNext)
         return b2DestroyHook.orig(mgr);
     if (d == groove::b2::Decision::SafeStop) b2SafeStop(why, nullptr);
+    bool retry=false;
+    if(gMultiV0 && gB2.kind==groove::b2::Kind::R21){
+        uint64_t flags; uint32_t value,current,requested,next;
+        if(!env.rd64(gBase+oManager+0x3AA0,flags)||!env.rd32(flags,value)||
+           !env.rd32(gB2.seq+8,current)||!env.rd32(gB2.seq+0x18,requested)||
+           !env.rd32(reinterpret_cast<uintptr_t>(mgr)+0x18,next))
+            b2SafeStop("V0 scene request unreadable",nullptr);
+        retry=(value&1) && current==requested && current==next;
+    }
     groove::b2::Report r = groove::b2::barrier(env, gB2, gB2.seq + groove::b2::seqRunner);
     if (!r.ok) b2SafeStop(r.why, &r);
     gB2.passed = true;
@@ -1794,11 +1800,13 @@ bool b2DestroyPending(void* mgr, uintptr_t lr) {
          (unsigned long long)gB2.gen, gB2.kind == groove::b2::Kind::Ht2 ? "ht2" : "r21", r.rounds, r.perRound[0],
          r.perRound[1], r.perRound[2], r.listed, r.before[0], r.before[1], r.before[2], r.before[3], r.after[0],
          r.after[1], r.after[2], r.after[3], gB2Branch[0], gB2Branch[1], gB2Branch[2], gB2Branch[3]);
-    b2PostBarrier();
+    b2PostBarrier(retry);
     bool ret = b2DestroyHook.orig(mgr);
     gB2.active = false;  // closed after native teardown; gen is kept for the next session
     gB2.passed = false;
     gB2.seq = gB2.stage = 0;
+    if(retry && !groove::v0::groove_v0_retry_bound(gV0Exec.token()))
+        b2SafeStop("V0 retry rejected after teardown",nullptr);
     return ret;
 }
 

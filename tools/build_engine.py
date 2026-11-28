@@ -30,7 +30,15 @@ def prepare(loader,stdlib,out):
       'installable':False,'hardware_validated':False,'proprietary_inputs':False},indent=2)+'\n')
     return out
 
-def build(out,emulation=False,volatile=False):
+def build(out,emulation=False,volatile=False,observe=False):
+    if observe:
+        if emulation or volatile:raise ValueError('observe-only requires an isolated profile')
+        # The pinned loader normally maps writable aliases even before hkMain.
+        ro=out/'sys/hakkun/src/hk/ro/RoUtil.cpp'
+        original=ro.read_text()
+        call='HK_ABORT_UNLESS_R(module.mapRw());'
+        if original.count(call)!=1:raise ValueError('Unexpected loader startup')
+        ro.write_text(original.replace(call,'// Read-only profile: no writable aliases.'))
     compiler=subprocess.check_output(['clang','--version'],text=True).splitlines()[0]
     if BUILD_PIN['clang_version'] not in compiler:raise ValueError('Expected Clang '+BUILD_PIN['clang_version'])
     cmake_version=subprocess.check_output(['cmake','--version'],text=True).splitlines()[0].split()[-1]
@@ -39,7 +47,7 @@ def build(out,emulation=False,volatile=False):
     env=dict(os.environ,SOURCE_DATE_EPOCH='1700000000',PYTHONHASHSEED='0')
     # Fixed path remapping covers __FILE__ in both our sources and the loader.
     flags=f'-ffile-prefix-map={out}=/build/groove-engine -fdebug-prefix-map={out}=/build/groove-engine'
-    subprocess.run(['cmake','-S',str(out),'-B',str(out/'build'),'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',f'-DGROOVE_EMULATION={int(emulation)}',f'-DGROOVE_VOLATILE_DIAGNOSTIC={int(volatile)}',f'-DCMAKE_C_FLAGS={flags}',f'-DCMAKE_CXX_FLAGS={flags}'],env=env,check=True)
+    subprocess.run(['cmake','-S',str(out),'-B',str(out/'build'),'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',f'-DGROOVE_OBSERVE_ONLY={int(observe)}',f'-DGROOVE_EMULATION={int(emulation)}',f'-DGROOVE_VOLATILE_DIAGNOSTIC={int(volatile)}',f'-DCMAKE_C_FLAGS={flags}',f'-DCMAKE_CXX_FLAGS={flags}'],env=env,check=True)
     subprocess.run(['cmake','--build',str(out/'build'),'--parallel','2'],env=env,check=True)
     manifest=json.loads((out/'build-manifest.json').read_text())
     files=[p for p in (out/'build').iterdir() if p.suffix in ('.nss','.nso')]
@@ -50,12 +58,12 @@ def build(out,emulation=False,volatile=False):
         if p.suffix=='.nss' and not (b[:4]==b'\x7fELF' and b[4]==2 and struct.unpack_from('<H',b,18)[0]==183):raise ValueError('Wrong ELF ABI')
         if p.suffix=='.nso' and b[:4]!=b'NSO0':raise ValueError('Not NSO0')
     manifest['artifacts']={p.name:{'sha256':digest(p),'bytes':p.stat().st_size} for p in files}
-    manifest.update(compiler=compiler, emulation=emulation, volatile_diagnostic=volatile)
+    manifest.update(compiler=compiler, emulation=emulation, volatile_diagnostic=volatile,observe_only=observe)
     (out/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--loader',type=Path,required=True);p.add_argument('--std',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--build',action='store_true');p.add_argument('--emulation',action='store_true');p.add_argument('--volatile-diagnostic',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--loader',type=Path,required=True);p.add_argument('--std',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--build',action='store_true');p.add_argument('--emulation',action='store_true');p.add_argument('--volatile-diagnostic',action='store_true');p.add_argument('--observe-only',action='store_true');a=p.parse_args()
     out=prepare(a.loader,a.std,a.out)
-    if a.build:build(out,a.emulation,a.volatile_diagnostic)
+    if a.build:build(out,a.emulation,a.volatile_diagnostic,a.observe_only)
     print(out/'build-manifest.json')
 if __name__=='__main__':main()

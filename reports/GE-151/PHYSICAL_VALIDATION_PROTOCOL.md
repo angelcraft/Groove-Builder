@@ -21,7 +21,7 @@ Este documento no contiene recursos propietarios. No se publican binarios del ju
 | # | Requisito | Evidencia que se guarda |
 |---|---|---|
 | P1 | Versión de Atmosphère y del firmware anotadas | foto o texto de la pantalla del sistema |
-| P2 | Versión del juego cuyo Build ID es `03FF4A3B…`. El módulo lo comprueba y lo registra; si no coincide, no instala nada | línea `build id` del log de la fase 1 |
+| P2 | Versión del juego cuyo Build ID es `03FF4A3B…`. El módulo lo comprueba y lo registra; si no coincide, no instala nada | estado final del registro RAM de fase 1 |
 | P3 | Copia JKSV de la partida del título exportada a la SD **y copiada al PC**, con su hash | `jksv/<título>/<fecha>/`, más `sha256sum` |
 | P4 | Copia completa al PC de `atmosphere/contents/0100D9F01D474000/` | ZIP más `inventory-before.txt` |
 | P5 | Inventario con hash de cada archivo de `exefs/` (subsdk1, subsdk4 si existe, subsdk5, main.npdm…) y de `romfs/` si existe | `inventory-before.txt` (ruta, tamaño, sha256) |
@@ -33,7 +33,7 @@ Este documento no contiene recursos propietarios. No se publican binarios del ju
 
 ## 2. Registros que hay que recoger en cada fase
 
-- `sd:/groove/log/ht3.log`, copiado al PC tras cada fase y renombrado `F<n>-ht3.log`.
+- Sólo para los perfiles activos posteriores, `sd:/groove/log/ht3.log`, copiado al PC tras cada fase y renombrado `F<n>-ht3.log`.
 - `sd:/atmosphere/crash_reports/` y `sd:/atmosphere/fatal_reports/`: listado y archivos nuevos. Si aparece alguno,
   se aborta.
 - Inventario con hash de `atmosphere/contents/0100D9F01D474000/` y de `groove/` tras cada fase. Se compara con el
@@ -52,22 +52,20 @@ Este documento no contiene recursos propietarios. No se publican binarios del ju
 **Pasa si:** todo funciona y no aparecen crash reports nuevos. **Aborta si:** el juego ya falla sin módulo. En ese
 caso no se continúa.
 
-## 4. Fase 1 — sólo observación (perfil observe-only, PENDIENTE de Codex)
+## 4. Fase 1 — sólo observación (sin autorización física)
 
-- Requiere un perfil que compruebe el Build ID y todas las firmas, registre el plan de hooks e instale **cero**
-  trampolines. Ese perfil todavía no existe; sin él, esta fase no se ejecuta.
-- No hay `sd:/groove/levels` ni `slots.json`.
+El perfil aislado se compila con `--observe-only`. Su único resultado es
+`groove_observation` en la RAM propia del módulo. Contiene cinco u32
+(version, status, checked, mismatches, firstMismatch). Status 4 indica que el
+prefijo esperado de Build ID y todas las parejas de instrucciones coincidieron
+durante hkMain. Status 1, 2 y 3 indican respectivamente main ausente, identidad
+distinta y discrepancia de firmas. Status 0 carece de resultado completo.
 
-1. Copiar el módulo observe-only (hash de P7) al slot verificado.
-2. Arrancar. Repetir los pasos de la fase 0.
-
-**Pasa si:**
-- el log contiene `build id OK`, todas las firmas B2/V0 en OK, el plan completo y "0 hooks instalados";
-- el comportamiento es idéntico a la fase 0;
-- no aparecen crash reports;
-- sólo cambia `groove/log/`.
-
-**Aborta si:** falta el log, falla alguna firma, hay cualquier diferencia de comportamiento o aparece un crash report.
+No genera ht3.log ni usa nn::fs. El registro es efímero. Antes de autorizar
+la fase física se necesita un lector acreditado para esa misma instancia,
+vinculado al hash del módulo y al símbolo del ELF exacto. El arranque normal
+por sí solo no confirma el resultado. Una coincidencia durante hkMain tampoco
+excluye que Orochi instale algo más tarde. Conservar las condiciones P1–P10.
 
 ## 5. Fase 2 — hooks instalados, sin paquetes (motor inerte)
 
@@ -162,7 +160,7 @@ Se ejecuta con el juego **cerrado** y siempre que se cumpla un criterio de abort
 ## 10. Bloqueos conocidos antes de autorizar
 
 - Hallazgos B1 y B2 de `reports/AUDIT/PR9_d7dba85.md`.
-- Perfil observe-only no implementado.
+- Captura física del registro RAM de observe-only pendiente.
 - syncDirectory no acreditado: sólo el perfil volátil permite A→B→A.
 - tx-ID no único entre reinicios.
 - Exclusión multinúcleo y join Horizon no acreditados.
