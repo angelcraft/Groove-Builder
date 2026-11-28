@@ -30,7 +30,7 @@ def prepare(loader,stdlib,out):
       'installable':False,'hardware_validated':False,'proprietary_inputs':False},indent=2)+'\n')
     return out
 
-def build(out):
+def build(out,emulation=False,volatile=False):
     compiler=subprocess.check_output(['clang','--version'],text=True).splitlines()[0]
     if BUILD_PIN['clang_version'] not in compiler:raise ValueError('Expected Clang '+BUILD_PIN['clang_version'])
     cmake_version=subprocess.check_output(['cmake','--version'],text=True).splitlines()[0].split()[-1]
@@ -39,7 +39,7 @@ def build(out):
     env=dict(os.environ,SOURCE_DATE_EPOCH='1700000000',PYTHONHASHSEED='0')
     # Fixed path remapping covers __FILE__ in both our sources and the loader.
     flags=f'-ffile-prefix-map={out}=/build/groove-engine -fdebug-prefix-map={out}=/build/groove-engine'
-    subprocess.run(['cmake','-S',str(out),'-B',str(out/'build'),'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',f'-DCMAKE_C_FLAGS={flags}',f'-DCMAKE_CXX_FLAGS={flags}'],env=env,check=True)
+    subprocess.run(['cmake','-S',str(out),'-B',str(out/'build'),'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',f'-DGROOVE_EMULATION={int(emulation)}',f'-DGROOVE_VOLATILE_DIAGNOSTIC={int(volatile)}',f'-DCMAKE_C_FLAGS={flags}',f'-DCMAKE_CXX_FLAGS={flags}'],env=env,check=True)
     subprocess.run(['cmake','--build',str(out/'build'),'--parallel','2'],env=env,check=True)
     manifest=json.loads((out/'build-manifest.json').read_text())
     files=[p for p in (out/'build').iterdir() if p.suffix in ('.nss','.nso')]
@@ -50,12 +50,12 @@ def build(out):
         if p.suffix=='.nss' and not (b[:4]==b'\x7fELF' and b[4]==2 and struct.unpack_from('<H',b,18)[0]==183):raise ValueError('Wrong ELF ABI')
         if p.suffix=='.nso' and b[:4]!=b'NSO0':raise ValueError('Not NSO0')
     manifest['artifacts']={p.name:{'sha256':digest(p),'bytes':p.stat().st_size} for p in files}
-    manifest['compiler']=compiler
+    manifest.update(compiler=compiler, emulation=emulation, volatile_diagnostic=volatile)
     (out/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--loader',type=Path,required=True);p.add_argument('--std',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--build',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--loader',type=Path,required=True);p.add_argument('--std',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--build',action='store_true');p.add_argument('--emulation',action='store_true');p.add_argument('--volatile-diagnostic',action='store_true');a=p.parse_args()
     out=prepare(a.loader,a.std,a.out)
-    if a.build:build(out)
+    if a.build:build(out,a.emulation,a.volatile_diagnostic)
     print(out/'build-manifest.json')
 if __name__=='__main__':main()

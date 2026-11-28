@@ -1017,18 +1017,26 @@ unsigned gB2Branch[5] = {};  // NoSession, Foreign, NoNext, Barrier, SafeStop
 unsigned gB2Trips = 0;
 using CurThreadFn = void* (*)();
 CurThreadFn gCurThread = nullptr;
+[[noreturn]] void b2SafeStop(const char*,const groove::b2::Report*);
 struct LiveEnv {
     uintptr_t base() const { return gBase; }
     bool plausible(uintptr_t p) const {
         // non-null, 8-aligned, inside the 39-bit user address space and never main .text/.rodata.
         return p && !(p & 7) && p < (uintptr_t(1) << 39) && !(p >= gBase && p < gBase + 0xD98000);
     }
-    bool rd64(uintptr_t a, uint64_t& v) { v = *reinterpret_cast<volatile uint64_t*>(a); return true; }
-    bool rd32(uintptr_t a, uint32_t& v) { v = *reinterpret_cast<volatile uint32_t*>(a); return true; }
-    bool wr32(uintptr_t a, uint32_t v) { *reinterpret_cast<volatile uint32_t*>(a) = v; return true; }
+    bool accessible(uintptr_t a,size_t n,unsigned permission) {
+        if(!a || !n || (a&3) || a>=(uintptr_t(1)<<39) || n>(uintptr_t(1)<<39)-a)return false;
+        hk::svc::MemoryInfo info{}; uint32_t page=0;
+        if(!hk::svc::QueryMemory(&info,&page,a).succeeded() || a<info.base_address)return false;
+        auto offset=a-info.base_address;
+        return offset<info.size && n<=info.size-offset && (unsigned(info.permission)&permission)==permission;
+    }
+    bool rd64(uintptr_t a, uint64_t& v) { if((a&7)||!accessible(a,8,1))return false; v = *reinterpret_cast<volatile uint64_t*>(a); return true; }
+    bool rd32(uintptr_t a, uint32_t& v) { if(!accessible(a,4,1))return false; v = *reinterpret_cast<volatile uint32_t*>(a); return true; }
+    bool wr32(uintptr_t a, uint32_t v) { if(!accessible(a,4,3))return false; *reinterpret_cast<volatile uint32_t*>(a) = v; return true; }
     void fence() { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
-    void signal(uintptr_t e) { fn<void (*)(void*)>(groove::b2::oSignal)(reinterpret_cast<void*>(e)); }
-    void join(uintptr_t w) { fn<void (*)(void*)>(groove::b2::oJoin)(reinterpret_cast<void*>(w)); }
+    void signal(uintptr_t e) { if(!accessible(e,0x18,3)) b2SafeStop("resume event unmapped",nullptr); fn<void (*)(void*)>(groove::b2::oSignal)(reinterpret_cast<void*>(e)); }
+    void join(uintptr_t w) { if(!accessible(w,0x1D0,3)) b2SafeStop("thread wrapper unmapped",nullptr); fn<void (*)(void*)>(groove::b2::oJoin)(reinterpret_cast<void*>(w)); }
     uintptr_t currentThread() { return gCurThread ? reinterpret_cast<uintptr_t>(gCurThread()) : 0; }
 };
 // Normal game context only (ctor hooks): resolves nn::os::GetCurrentThread once.
@@ -1060,7 +1068,7 @@ bool b2Open(void* stage, void* seq, groove::b2::Kind kind) {
     else
         logf("B2 SAFE STOP: %s gen=%llu kind=%d (no orig, no save, no free)", why ? why : "?",
              (unsigned long long)gB2.gen, int(gB2.kind));
-    if (gFsOk) flushLog();  // log already mounted/open only; flushLog never mounts
+    // Keep the bounded RAM record. Do not enter FS on the failure path.
     hk::svc::Break(hk::svc::BreakReason_Panic, nullptr, 0);
     for (;;) {}
 }
@@ -1555,13 +1563,21 @@ bool writeMultiSave() {
 
 bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]);
 HkTrampoline r21CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, int c, int d, int e, int f) -> void* {
-    if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Armed && !gMultiStage && !gB2.active) {
+    if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Running &&
+        !gB2.active && !gMultiStage && gV0Exec.suppressNativeProgress()) {
+        LiveEnv env;
+        uint64_t flags=0; uint32_t value=0;
+        if (!env.rd64(gBase+oManager+0x3AA0,flags) || !env.rd32(flags,value) ||
+            !(value&1) || !groove::v0::groove_v0_retry_bound(gV0Exec.token()))
+            b2SafeStop("V0 retry context unverified",nullptr);
+    }
+    if (gV0Live && gV0Exec.phase == groove::v0::ExecutionPhase::Armed) {
+        if(gMultiStage || gB2.active) b2SafeStop("V0 constructor owner busy",nullptr);
         // V0 Custom Remix A/B (armed by the Launch hook of slot (0,9,0)/(0,9,1)): construct exactly once through
         // Execution (the factory calls the native ctor below), then adopt + H-open.
         const int args[5] = {b, c, d, e, f};
         if (v0ConstructCustom(self, seq, args)) return self;
-        if (gV0Exec.token().stage) return self;  // native ctor already ran: never construct twice
-        return orig(self, seq, b, c, d, e, f);  // construction never started: plain native REMIX_21
+        b2SafeStop("V0 custom constructor/adoption failed",nullptr);
     }
     void* r = orig(self, seq, b, c, d, e, f);
     if (gMultiStage || gB2.active) return r;
@@ -1664,7 +1680,7 @@ bool v0FactoryAdopt(void*, uintptr_t stage, const groove::MultiTimeline& tl, con
 }
 const groove::v0::MultiFactory gV0Factory{nullptr, v0FactoryConstruct, v0FactoryAdopt};
 bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]) {
-    if (!b2Ready()) { logf("v0: B2 not ready -> native REMIX_21"); return false; }
+    if (!b2Ready()) { logf("v0: B2 unavailable for armed session"); return false; }
     bool ok = groove::v0::groove_v0_construct_bound_multi(reinterpret_cast<uintptr_t>(self), reinterpret_cast<uintptr_t>(seq), args);
     logf("v0: construct %s id=%s phase=%d stage=%p", ok ? "ok" : "FAILED", gV0Exec.package().id, int(gV0Exec.phase), self);
     if (!ok) {
@@ -1673,7 +1689,7 @@ bool v0ConstructCustom(void* self, void* seq, const int (&args)[5]) {
         return false;
     }
     if (!b2Open(self, seq, groove::b2::Kind::R21)) {
-        logf("v0: B2 open failed -> custom bodies disabled, native REMIX_21 worker");
+        logf("v0: B2 open failed after adoption");
         gMultiStage = nullptr; gMultiV0 = false;
         return false;
     }
@@ -2266,6 +2282,10 @@ bool bindV0() {
     b.newTransaction = v0NewTransaction;
     b.mapInitHook = v0MapInit;
     b.persistOnMapReturn = true;
+#ifdef GROOVE_VOLATILE_DIAGNOSTIC
+    b.volatileDiagnostic = true;
+    logf("V0 diagnostic: session results are volatile; GSV1 writes disabled");
+#endif
     if (!groove::v0::groove_v0_bind(&b)) { logf("v0: bind failed -> disabled"); return false; }
     return true;
 }
@@ -2294,6 +2314,7 @@ bool installV0(const hk::ro::RoModule* main) {
 
 // Emulation introspection (tests/emulation): the exact (offset, entry, backup) of every hook hkMain installs, so the
 // harness patches the game image the way Hakkun does. Never called by the game or by hkMain.
+#ifdef GROOVE_EMULATION
 struct GrooveHookPlan { uint32_t off; uint32_t kind; uintptr_t to; uintptr_t backup; };  // kind 0 trampoline, 1 BL site
 template <class L> GrooveHookPlan planOf(const hk::hook::Trampoline<L>&, uint32_t off) {
     return {off, 0, reinterpret_cast<uintptr_t>(&hk::hook::detail::TrampolineFunc<L>::invoke),
@@ -2328,8 +2349,10 @@ unsigned hookPlan(GrooveHookPlan* o, unsigned cap) {
     return n;
 }
 
+#endif
 } // namespace
 
+#ifdef GROOVE_EMULATION
 extern "C" __attribute__((used, retain, visibility("default"))) unsigned groove_hook_plan(GrooveHookPlan* out, unsigned cap) {
     return hookPlan(out, cap);
 }
@@ -2343,6 +2366,7 @@ extern "C" __attribute__((used, retain, visibility("default"))) bool groove_emu_
 
 extern "C" __attribute__((used, retain, visibility("default"))) int groove_emu_v0_phase() { return int(gV0Exec.phase); }
 
+#endif
 extern "C" bool groove_b2_destroy_pending(void* mgr, uintptr_t lr) { return b2DestroyPending(mgr, lr); }
 
 extern "C" void hkMain() {

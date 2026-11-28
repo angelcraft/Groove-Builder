@@ -40,7 +40,7 @@ inline bool unjournal(const uint8_t* b,unsigned n,const char* id,Intent& out){
  Record r;if(!decode(t.before,Size,id,r))return false;uint8_t expected[JournalSize];if(!journal(t,expected)||std::memcmp(b,expected,JournalSize))return false;out=t;return true;
 }
 enum class Read {Missing,Present,Error,Oversized};
-enum class Status {Initial,Loaded,RecoveryAvailable,Blocked,Pending,Committed,Conflict};
+enum class Status {Initial,Loaded,RecoveryAvailable,Blocked,Pending,Committed,Conflict,VolatileClosed};
 // Injectable IO: all operations below occur under a per-ID exclusive lock.
 // Reads bounded incl actual file length; writes create-new, renames never replace.
 // flush(file) and sync(directory) have distinct fault points. No FAT durability claim.

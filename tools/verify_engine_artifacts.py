@@ -20,6 +20,18 @@ def verify(root):
             if table:
                 imports += [s.name for s in table.iter_symbols() if s.name and s['st_shndx']=='SHN_UNDEF']
         if imports:raise ValueError('Unexpected unresolved ELF imports: '+repr(imports))
+        manifest=json.loads((root/'build-manifest.json').read_text())
+        syms={s.name:s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols()}
+        emulation=manifest.get('emulation',False)
+        for name in ('groove_hook_plan','groove_emu_activate','groove_emu_v0_phase'):
+            if (name in syms)!=emulation:raise ValueError('Unexpected emulation ABI: '+name)
+        entry=syms['groove_b2_destroy_entry']
+        rx=segments[0]
+        ins,branch=struct.unpack_from('<II',rx.data(),entry-rx['p_vaddr'])
+        if ins!=0xAA1E03E1 or branch>>26!=0b000101:raise ValueError('B2 incoming LR or tail branch differs')
+        imm=branch&0x3ffffff
+        if imm&(1<<25):imm-=1<<26
+        if entry+4+4*imm!=syms['groove_b2_destroy_pending']:raise ValueError('Wrong B2 tail target')
         flags=struct.unpack_from('<I',nso,12)[0]
         for i,s in enumerate(segments):
             offset,address,size=struct.unpack_from('<III',nso,0x10+i*16)

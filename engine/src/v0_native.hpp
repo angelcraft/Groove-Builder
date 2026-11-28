@@ -28,6 +28,7 @@ struct Backend {
     void (*mapInitHook)()=nullptr;
     // After MapReturn (post of mapEnterFromStage) try H9 once; Pending/Blocked keep the session.
     bool persistOnMapReturn=false;
+    bool volatileDiagnostic=false;
 };
 struct Acceptance {
     bool ownershipOnFailure,exclusiveRunnerMutation,noLateAppend,horizonJoin,transitiveStack,
@@ -40,6 +41,7 @@ constexpr bool installationAllowed(const Acceptance& a) {
 }
 // Bound by the harnesses and, on grok/engine-b2-integration, by hkMain (installV0) when every V0 and B2 hook
 // signature matches. Not an installable candidate until GE-154 review.
+extern "C" bool groove_v0_retry_bound(StageToken);
 extern "C" bool groove_v0_bind(const Backend*);
 extern "C" bool groove_v0_configure(const Slot*);
 extern "C" bool groove_v0_configure_loaded();

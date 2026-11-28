@@ -133,5 +133,36 @@ int main(){
  binding::set(binding::map,0x529C,int(1));assert(binding::dispatch(Hook::Launch,mapFrame)==77);assert(groove_v0_construct_bound_multi(0x9900,0x1234,args));
  assert(!groove_v0_finish_token(bt));bt=bound.token();assert(groove_v0_quiet_token(bt,true));binding::dispatch(Hook::MapReturn,mapFrame);
  assert(groove_v0_persist_bound()==unsigned(gsv::Status::Committed));assert(gsv::load(boundIo,B,decoded)==gsv::Status::Loaded&&decoded.plays==1&&decoded.clears==0);
+ // A -> B -> A under the explicit volatile profile. A retry retains the
+ // armed snapshot even if the loader changes; callbacks from attempt 1 expire.
+ backend.volatileDiagnostic=true;
+ static Execution diagnostic;
+ backend.execution=&diagnostic;
+ assert(groove_v0_bind(&backend)&&groove_v0_configure_loaded());
+ binding::dispatch(Hook::MapInit,mapFrame);
+ const auto beforeVolatile=boundIo.files;
+ for(int slot:{0,1,0}){
+   binding::set(binding::map,0x529C,slot);
+   assert(binding::dispatch(Hook::Launch,mapFrame)==77);
+   assert(groove_v0_construct_bound_multi(0x9900,0x1234,args));
+   auto attempt=diagnostic.token();
+   assert(!groove_v0_retry_bound(attempt));
+   assert(groove_v0_quiet_token(attempt,true));
+   const auto original=loader.package[slot].timeline[0];
+   loader.package[slot].timeline[0]='!';
+   assert(groove_v0_retry_bound(attempt));
+   assert(!groove_v0_retry_bound(attempt));
+   assert(groove_v0_construct_bound_multi(0x9910,0x1240,args));
+   loader.package[slot].timeline[0]=original;
+   assert(!groove_v0_finish_token(attempt));
+   auto retry=diagnostic.token();
+   assert(retry.session>attempt.session && retry.stage!=attempt.stage);
+   assert(groove_v0_finish_token(retry) && groove_v0_quiet_token(retry,false));
+   assert(!groove_v0_retry_bound(retry));
+   binding::dispatch(Hook::MapReturn,mapFrame);
+   assert(groove_v0_persist_bound()==unsigned(gsv::Status::VolatileClosed));
+   assert(!groove_v0_session_active() && !diagnostic.intent());
+   assert(boundIo.files==beforeVolatile);
+ }
  puts("PASS: GSV1/H9 codec, CRC, ID, failures/retry/recovery, lost ack, A/B snapshots, constructor once, tokens and quiescence gating");
 }

@@ -188,8 +188,30 @@ extern "C" V0_EXPORT bool groove_v0_quiet_token(StageToken token,bool aborted){
     if(!backend.execution->quiesced(token))return false;
     Lease lock;return lock.held&&state.quiesced(token.stage,aborted);
 }
+extern "C" V0_EXPORT bool groove_v0_retry_bound(StageToken old){
+    if(!backend.execution||!backend.newTransaction)return false;
+    const auto transaction=backend.newTransaction();
+    Lease lock;
+    if(!lock.held)return false;
+    auto& s=state.session;
+    if(!s.active||s.token!=old.session||s.stage!=old.stage||!s.quiescent||
+       !s.abortConfirmed||s.returned||s.persistBusy||state.nextToken==UINT64_MAX)return false;
+    if(!backend.execution->retry(old,state.nextToken+1,transaction))return false;
+    s.token=++state.nextToken;
+    s.stage=0;s.quiescent=s.finishConfirmed=s.abortConfirmed=false;
+    return true;
+}
 extern "C" V0_EXPORT unsigned groove_v0_persist_bound(){
     if(!backend.execution||!backend.saves)return unsigned(gsv::Status::Blocked);
+    if(backend.volatileDiagnostic){
+        Lease lock;
+        if(!lock.held)return unsigned(gsv::Status::Pending);
+        auto& s=state.session;
+        if(!s.active||!s.quiescent||!s.returned||s.persistBusy||
+           !backend.execution->closeVolatile({s.stage,s.token}))return unsigned(gsv::Status::Blocked);
+        s={};state.snapshotValid=false;state.clearReject();
+        return unsigned(gsv::Status::VolatileClosed);
+    }
     auto result=backend.execution->persist(*backend.saves);
     if(result==gsv::Status::Committed){Lease lock;if(lock.held){SaveIntent ack;if(state.prepareSave(ack)==Close::Persist)state.saved(ack,true);}}
     return unsigned(result);

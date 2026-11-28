@@ -9,3 +9,9 @@ include(sys/cmake/module.cmake)
 
 # LLVM 19 lld LTO crash workaround (same as repo PR #1); toolchain only.
 target_link_options(GrooveHT3 PRIVATE -Wl,--lto-O0)
+
+foreach(feature GROOVE_EMULATION GROOVE_VOLATILE_DIAGNOSTIC)
+    if(${feature})
+        target_compile_definitions(GrooveHT3 PRIVATE ${feature}=1)
+    endif()
+endforeach()

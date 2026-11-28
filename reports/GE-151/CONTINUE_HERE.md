@@ -163,3 +163,57 @@ acreditado (hoy H9 Pending = una partida custom por arranque), diseño de retry 
 V0, tx-ID entre reinicios, herramienta de engine.json, IPS/visibilidad, y evidencia
 Horizon/física (GE-156) cuando se autorice. No candidato instalable; no hardware.
 No subir main.img, .nss/.nso, subsdk, IPS ni romfs.
+
+## PR 9 — revisión posterior a cd4994b, GE-154 7243553250
+
+El constructor custom exige B2 y adopción. Un fallo tras aceptar el lanzamiento
+termina en safe-stop sin fallback a REMIX_21 ni segundo constructor. La ruta de
+fallo conserva el log en RAM. LiveEnv comprueba cada lectura/escritura escalar
+mediante QueryMemory, incluidos permisos, alineación y extensión dentro de una
+misma región. Comprueba también la región del evento y del wrapper antes del
+signal/join. Esto no concede propiedad del grafo ni excluye un unmap concurrente.
+
+Retry conserva Package (ID, versión y timeline), coordenadas y baseline GSV1.
+Abre una generación y transacción nuevas tras cancelación y B2. Exige el bit de
+retry en el constructor siguiente, antes del retorno al mapa. El instante real en
+que Horizon/juego conserva ese bit sigue por verificar. Un cierre normal o un
+callback antiguo no puede rearmar la sesión. En el perfil opcional
+`--volatile-diagnostic`, terminar devuelve VolatileClosed y libera la sesión sin
+crear intent ni escribir progreso. El perfil persistente conserva Pending cuando
+no hay sincronización SD acreditada. Quedan pendientes el identificador durable
+entre reinicios y la retención. Ningún perfil genera marker.
+
+Se ejecutaron 19 métodos Python, 19 casos GTF y siete ejecutables host con
+ASan/UBSan (detección de fugas desactivada en esa ejecución). La prueba enlazada
+del dispatcher hace A → B → A en el mismo proceso, reintenta cada partida, cambia
+los bytes del paquete del loader durante el reintento y verifica que los ficheros
+permanecen idénticos. El fixture opcional multi_prueba.gtl no estaba disponible.
+Los ELF/NSO ARM64 de emulación y diagnóstico volátil pasaron la auditoría de
+segmentos e imports. El auditor comprueba las dos instrucciones de H-B2 y su
+destino en el ELF enlazado. El perfil sin --emulation excluye las tres entradas
+reservadas al harness. Unicorn ejecutó el dispatcher del ELF en 180 coordenadas
+con originales sintéticos. Los 688 bytes de pila observados en esa prueba no
+acotan la ruta de join ni los trabajadores.
+
+**Reanudación privada.** Los 44 casos históricos de Grok siguen en
+B2_INTEGRATION_RESULTS.json. El intento de repetirlos en esta revisión se detuvo
+antes del primer caso por falta de la imagen privada. Se añadió V0/retry/immutable-A.
+Proporcionar localmente `/workspace/private/groove/main.img`, imagen plana en layout
+de memoria usada por Grok, SHA-256
+`6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5`.
+El harness verifica el hash antes de ejecutar. En el workspace actual:
+
+```sh
+/workspace/toolchain/venv/bin/python tests/emulation/b2int.py \
+  /workspace/private/groove/main.img /workspace/pr9-final-emu/build/GrooveHT3.nss \
+  /tmp/pr9-fixture /tmp/pr9-results.json
+```
+
+El tercer argumento es una raíz SD privada de pruebas con groove/levels y
+groove/slots.json del generador GE-155. Para reconstruir el ELF del harness
+usar tools/build_engine.py con --build --emulation. La compilación volátil
+usa --build --volatile-diagnostic. Ningún binario está autorizado para instalar.
+Comparar el inventario de hooks de la versión efectiva de Orochi con los sitios de
+esta compilación, verificar la instalación parcial, exclusión/vida del grafo,
+join y pila transitiva antes de autorizar una prueba. Para el inventario y
+restauración se mantienen V06_DISTRIBUTION_DRAFT.json y V06_RESTORE_ES.md.

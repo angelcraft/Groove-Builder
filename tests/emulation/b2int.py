@@ -10,6 +10,14 @@ Cooperative scheduler (sched.py), NOT Horizon. Neither the image nor the module 
 Usage: python b2int.py $GE_MAIN_IMG $GE_MODULE_ELF $SD_TREE [out.json]"""
 import sys, os, json, shutil, tempfile, collections, struct, traceback
 IMG, ELF, SDSRC = sys.argv[1], sys.argv[2], sys.argv[3]; OUT = sys.argv[4] if len(sys.argv) > 4 else None
+# Pin the same flat memory image used for the baseline 44 scenarios. An
+# exported NSO or a different patched main is not an equivalent input.
+from pathlib import Path
+import hashlib
+if not Path(IMG).is_file():
+    sys.exit("T10 NOT RUN: missing private flat memory image: " + IMG)
+if hashlib.sha256(Path(IMG).read_bytes()).hexdigest() != "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5":
+    sys.exit("T10 NOT RUN: private main.img SHA-256 mismatch")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = [sys.argv[0], IMG]
 from elftools.elf.elffile import ELFFile
@@ -128,6 +136,17 @@ class Mod:
         def lookup(uc):
             n = h.cstr(h.x(0)); s.lookups[n] += 1; return s.fakes.get(n, 0)
         s.stubs[s.a("_ZN2hk2ro12lookupSymbolEPKc")] = lookup
+        # Report the emulator's actual mapping and permissions to LiveEnv.
+        # This models QueryMemory only; it cannot establish Horizon exclusion.
+        def query(uc):
+            out, page, addr = h.x(0), h.x(1), h.x(2)
+            for lo, hi, perms in uc.mem_regions():
+                if lo <= addr <= hi:
+                    uc.mem_write(out, struct.pack("<QQ6I", lo, hi-lo+1, 0, 0, perms, 0, 0, 0))
+                    uc.mem_write(page, bytes(4))
+                    return 0
+            return 1
+        s.stubs[s.a("_ZN2hk3svc11QueryMemoryEPNS0_10MemoryInfoEPjm")] = query
         def brk(uc):
             s.breaks.append((h.phase, s.S.cur)); uc.emu_stop(); return None
         s.stubs[s.a("_ZN2hk3svc5BreakENS0_11BreakReasonEPvm")] = brk
@@ -421,6 +440,32 @@ def v0_session(slot, mode, k=3):
     h.exits.clear(); st["second_launches"] = len(confirm(env, mp, "B" if slot == "A" else "A"))
     st["nullcalls"] = dict(m.nullcalls); st["unmapped"] = h.unmapped[:3]
     return st
+def custom_retry():
+    """Drive the native ctor after B2 with the documented retry bit set.
+    Input delivery / lifetime of this bit on Horizon remains a separate gate.
+    """
+    env = Env("R21")
+    h, m = env.h, env.m
+    mp = v0_map(env)
+    map_init(env, mp)
+    assert len(confirm(env, mp, "A")) == 1
+    h.call(MAP_DTOR, mp)
+    first = env.build()
+    generation = m.b2()["gen"]
+    env.tick(first, 3)
+    assert not mrun_field(env, 3)
+    h.wi(env.flags, h.ri(env.flags) | 1)
+    assert ok_teardown(env.destroy(first))
+    assert not m.b2()["active"]
+    second = env.build()
+    assert m.u8("8gMultiV0E") and m.b2()["gen"] == generation + 1
+    assert env.run_to_finish(second, "5gMRunE") is not None
+    assert ok_teardown(env.destroy(second))
+    assert tuple(map_back(env, mp)[:3]) == SLOTS["A"]
+    assert not any(path.startswith("groove/custom-saves/") for path in m.sd.files())
+    assert not m.breaks and not m.nullcalls and not h.unmapped
+    return {"first_generation": generation, "second_generation": m.b2()["gen"]}
+
 # ---------------------------------------------------------------- run
 for kind in ("HT2", "R21L"):
     r = case(kind + "/finish", lambda: p_finish(kind))
@@ -472,6 +517,7 @@ for slot in ("A", "B"):
             check(r["session_active"] == 1 and r["second_launches"] == 0, t + ": second custom launch allowed while H9 Pending")
             check(r["v0_phase_after_map_return"] == 4, t + ": H9 not Pending after map return")
             check(r["faults"] == 0, t + ": V0 dispatcher faults %d" % r["faults"])
+case("V0/retry/immutable-A", custom_retry)
 for r in R:
     print(r["tag"], "|", "ERROR " + r["error"] if "error" in r else "ok")
     if os.environ.get("B2INT_VERBOSE"): print(json.dumps({k: v for k, v in r.items() if k != "tb"}, default=str)[:3000]); print(r.get("tb", ""))
