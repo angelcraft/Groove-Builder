@@ -5,7 +5,7 @@ Groove Builder includes a **strictly local resource vault** (`src/engine/localAs
 ## 1. Strict Local Isolation & Legal Boundaries
 
 - **Zero Distribution / Zero Upload**: All imported files (whether picked from local disk or downloaded read-only from the user's Google Drive folder `RhythmGrooveDecompiled`) remain 100% on the user's device inside browser **IndexedDB** (`groove_builder_local_vault_v1`). No game assets are uploaded to any server, committed to GitHub, bundled into `dist/`, or packed into `public/groove-builder-source.zip`.
-- **In-Memory Read-Only OAuth Token**: Google Drive sign-in requests exclusively the read-only scope (`https://www.googleapis.com/auth/drive.readonly`), keeps the OAuth access token strictly in memory (never in `localStorage`/`sessionStorage`), and works both in AI Studio preview (`firebase-applet-config.json`) and in standalone builds via `.env.local` (`VITE_GOOGLE_OAUTH_CLIENT_ID` for Google Identity Services or `VITE_FIREBASE_*` for Firebase Auth — public browser client IDs only, never client secrets).
+- **Google Drive OAuth**: Google Identity Services requests `drive.readonly`, which grants read access across the authorized account. The editor holds the token in memory. Configure the public web client ID with `VITE_GOOGLE_OAUTH_CLIENT_ID`.
 - **`.gitignore` Protection**: Directories such as `local_assets/`, `extracted_assets/`, `romfs/`, `.groove-vault/` and raw Switch binary extensions (`*.bntx`, `*.bfres`, `*.bflyt`, `*.bflan`, `*.bars`, `*.bwav`, `*.bfstm`, `*.sarc`, `*.zs`, `*.szs`) are explicitly excluded in `.gitignore`.
 - **Metadata-Only Association Mapping**: The vault exports only portable association manifests (`groove-builder-local-bindings.json`) referencing filenames and relative paths—never raw image or audio payloads—and Draft 0.3 **Runtime `.groove`** packages remain locked to exact 2-file `[manifest.json, timeline.gtf|gtl]` compatibility.
 
@@ -21,7 +21,7 @@ Groove Builder includes a **strictly local resource vault** (`src/engine/localAs
 | `BFRES` (`FRES` / `FMDL` / `FSKL` / `FMAT` / `FVTX` / `FSHP`) | Switch 3D models, bone hierarchies & material texture tables | **Supported (Local Extracted)** | Bounded geometry extraction (`<= 65535` verts / `<= 196605` indices) projected on stage; custom/compressed shader layouts fall back honestly with warnings. |
 | `JSON` Atlas (TexturePacker / Aseprite) | Frame coordinates (`frames` array/object + `meta.image`) | **Supported (Local Extracted)** | Associated with `idle`, `beat`, `cue`, or `anim` clips synced to beat phase or FPS. |
 | `WAV` / `OGG` / `MP3` / `FLAC` / `M4A` | Extracted BGM tracks, jingles & per-cue SFX | **Supported (Local Extracted)** | Preflight header check + Web Audio `decodeAudioData` scheduled sample-accurately on `AudioContext.currentTime`. |
-| `.spr` / `.tex` | Proprietary Groove game atlas & texture files (`romfs:graph/scene/...`) | **Needs Research** | Exact binary packing of proprietary `.spr`/`.tex` atlases is not decoded in-browser; unpack locally to PNG + JSON or BNTX + BFLYT. |
+| `.spr` / `.tex` | Proprietary Groove game atlas & texture files (`romfs:graph/scene/...`) | **Needs Research** | The original RING texture decodes locally to RGBA with pita and Pillow. SPR atlas coordinates and playback timing still require validation. |
 | `.bars` / `.bwav` / `.bfstm` (`BARS` / `BWAV` / `FSTM`) | Nintendo Switch SFX archives & multi-channel stream audio | **Needs Research** | Internal cue-hash tables and stream loop metadata mapping to `CUES` still require research; extract locally to `WAV`/`OGG`. |
 | `.sarc` / `.zs` / `.szs` (`SARC` / `0x28B52FFD`) | Compressed RomFS archive containers | **Needs Research** | Archive directory table & custom compression dictionaries must be unpacked locally; never fabricated by the editor. |
 
@@ -33,3 +33,17 @@ Groove Builder includes a **strictly local resource vault** (`src/engine/localAs
   - All 5 Trundlorbs (`pa`, `pi`, `pu`, `pe` NPCs + `po` player) placed along the depth track, jumping sequentially at `H + 1.0`, `H + 1.5`, `H + 2.0`, `H + 2.5`, and `H + 3.0` (`po`).
   - Exact `ring_mask` (`args[0]`) soap bubble mechanics: any NPC whose bit `(mask & (1 << i)) === 0` floats inside an iridescent soap bubble instead of jumping, while `args[1]` switches hoop stripe variant.
   - Dynamic tracking camera that follows rolling hoops and pulses zoom into player `po` on beat `H + 3.0`, plus Playalong hit highlight feedback and full `BFLYT`/`BFLAN`/`BFRES`/`BNTX` override priority when user assets are bound.
+
+
+## Inspecting a local SPR
+
+Run `python3 editor/scripts/inspect-groove-spr.py private/main.spr > private/inspection.json`
+from the repository root, with paths pointing to a private directory outside
+the checkout. Keep the generated report private along with the atlas.
+
+On the original RING sample the inspector finds multiple printable string
+tables and three sections consistent with fixed record strides. The last
+range requires clamping. Record dimensions and strings are structural
+evidence only. They do not establish texture coordinates, pivots, frame
+order, durations, or loops. The BNTX, BFRES, BFLYT and BFLAN editor tests
+use synthetic fixtures.
