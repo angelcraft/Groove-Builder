@@ -646,6 +646,28 @@
     "profile": "profile.txt = 'groove-diag/1' + LF (14 bytes), published last",
     "tests": "tests/package/test_diag.py (42 tests + window check in test_gui; all 113 invalid corpus fixtures refused before touching the SD; crash/I/O error at every install, recovery and uninstall step; leftover copy-and-stop; tamper cases; lock; junction (Windows CI))",
     "simulated_sd": "15/15 scenarios (8 diag-*); 17/17 with the frozen CLI",
-    "ci_run": "pending"
+    "ci_run": {
+      "run": "https://github.com/angelcraft/Groove-Builder/actions/runs/46289668473",
+      "commit": "deb968d",
+      "authorized_by": "user pt172u",
+      "result": "success (7 jobs)",
+      "matrix": "ubuntu-24.04/windows-latest/macos-latest x py3.9/3.13: 136 tests, 0 failures, 0 errors (Windows 8 skips: POSIX symlinks/jsonschema/root-permissions)",
+      "simulated_sd": "15/15 on all cells; 17/17 on Windows with the frozen GrooveInstall.exe (incl. diag-frozen-cli)",
+      "artifact": "GrooveInstaller-windows-DRAFT (id 15322145385, retention 7 days, expires 2026-12-06T17:38Z)",
+      "sha256": {
+        "GrooveInstaller.exe": "c8a38a943ea5dc8fedd4abe19e5d197a3215c92f6bad35e03822aad587a0ca92",
+        "GrooveInstall.exe": "0febe71efd0419f804a2fe40866009666aafeb155dd8c19a9d83febd1bac479f"
+      },
+      "earlier_attempts": [
+        "46285360959 cancelled: macOS stalled (second tk.Tk() in one process hung in test_gui; fixed)",
+        "46287631274 cancelled: same hang, traced via faulthandler",
+        "46289098398 failed on macOS: case-collision test on a case-insensitive FS (now skipped there)"
+      ],
+      "not_covered_on_windows": [
+        "GUI exe interactive use",
+        "FAT32/exFAT removable media",
+        "real SD/Switch"
+      ]
+    }
   }
 }

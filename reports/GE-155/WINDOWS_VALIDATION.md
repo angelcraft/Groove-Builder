@@ -20,6 +20,12 @@ Windows Server 2025 con Python 3.9 y 3.13 (incluye el lock `msvcrt` con 4 proces
 comentario del PR #8.) Sin cubrir aún en
 Windows: junctions, uso interactivo de la GUI, FAT32/exFAT y SD/Switch reales.
 
+### Modo diagnóstico en CI de Windows
+Run https://github.com/angelcraft/Groove-Builder/actions/runs/46289668473 (commit `deb968d`): 136 pruebas OK en Windows, Linux y
+macOS (Python 3.9 y 3.13), SD simulada 15/15 y 17/17 con `GrooveInstall.exe` congelado (incluye `diag-frozen-cli`).
+Probado ahí: perfil, inventario, resto previo, cortes/errores en cada paso, mutex y la junction (`mklink /J`). Sigue sin cubrir:
+uso interactivo de la GUI, FAT32/exFAT y SD/Switch reales.
+
 ## 0. Requisitos
 - Windows 10/11, **Python 3.9 o superior de python.org** (marca «Add python.exe to PATH» y deja «tcl/tk»
   activado). Comprueba con `py -3 --version`.
