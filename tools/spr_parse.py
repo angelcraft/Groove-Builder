@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Host-side Groove SPR structure parser and synthetic fixture builder.
+
+The layouts come from the original reader in main 03FF4A3B (relocate 0x500760
+and the accessor family at 0x4F2B10-0x4F3340). This module never requires a
+game asset: tests build a synthetic SPR in memory. When the user passes their
+own legal .spr at runtime, the same parser dumps structure, counts, timing
+and transform maths — never raw texture or image bytes.
+"""
+from __future__ import annotations
+
+import json
+import math
+import struct
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+HEADER_WORDS = 14
+PTR_COUNT = 27
+PTRS_OFF = 0x38
+MIN_SIZE = 0x110
+
+# Runtime flag written by relocate 0x500760 into word 0.
+RELOCATED_BIT = 1
+
+# Sentinel rectangle used for "no atlas tile" (same tuple as empty bg.spr
+# placeholders). Field 0 is signed: -43 == 0xFFFFFFD5.
+DUMMY_RECT = (-43, 6, 37, 37)
+
+# Name table 3 (animation clips such as Jump) as used by 0x4F3340 / 0x4F37E0.
+ANIM_COUNT_OFF = 0x2C
+ANIM_DIR_PTR = 21
+ANIM_POOL_PTR = 22
+
+# interp field of a 36-byte keyframe. -1 is a hold/step in every RING sample
+# inspected; 1 and 2 occur but their exact easing is not claimed here.
+INTERP_HOLD = -1
+
+
+def _u32(data: bytes, off: int) -> int:
+    return struct.unpack_from("<I", data, off)[0]
+
+
+def _i32(data: bytes, off: int) -> int:
+    return struct.unpack_from("<i", data, off)[0]
+
+
+def _u64(data: bytes, off: int) -> int:
+    return struct.unpack_from("<Q", data, off)[0]
+
+
+def _f32(data: bytes, off: int) -> float:
+    return struct.unpack_from("<f", data, off)[0]
+
+
+def is_dummy_rect(rect: Sequence[int]) -> bool:
+    return tuple(rect) == DUMMY_RECT or (len(rect) >= 1 and rect[0] < 0 and tuple(rect) == DUMMY_RECT)
+
+
+class SprError(ValueError):
+    pass
+
+
+class SprFile:
+    def __init__(self, data: bytes, *, relocated: bool = False):
+        if len(data) < MIN_SIZE:
+            raise SprError("SPR is shorter than the 0x110 directory")
+        self.data = data
+        self.header = list(struct.unpack_from("<14I", data, 0))
+        self.ptrs = [_u64(data, PTRS_OFF + i * 8) for i in range(PTR_COUNT)]
+        self.relocated = bool(self.header[0] & RELOCATED_BIT) or relocated
+        if self.relocated:
+            raise SprError("refusing a already-relocated buffer; parse the file image")
+
+    @property
+    def flags(self) -> int:
+        return self.header[0]
+
+    def _span(self, start_ptr: int, count: int, stride: int, end_limit: Optional[int] = None) -> Tuple[int, int]:
+        start = start_ptr
+        end = start + count * stride
+        if start < 0 or end > len(self.data) or (end_limit is not None and end > end_limit):
+            raise SprError("table 0x%x count %d stride %d is out of range" % (start, count, stride))
+        return start, end
+
+    def rects(self) -> List[Dict[str, Any]]:
+        count = self.header[1]
+        start, _ = self._span(self.ptrs[0], count, 16)
+        out = []
+        for i in range(count):
+            r = struct.unpack_from("<4i", self.data, start + i * 16)
+            out.append({"index": i, "x": r[0], "y": r[1], "w": r[2], "h": r[3],
+                        "dummy_sentinel": r == DUMMY_RECT or r[0] < 0 and r == DUMMY_RECT})
+            if r[0] < 0 and r != DUMMY_RECT:
+                out[-1]["dummy_sentinel"] = False
+                out[-1]["negative_x_unclassified"] = True
+        return out
+
+    def sprites(self) -> List[Dict[str, Any]]:
+        count = self.header[2]
+        start, _ = self._span(self.ptrs[1], count, 60)
+        out = []
+        nrect = self.header[1]
+        for i in range(count):
+            off = start + i * 60
+            words = struct.unpack_from("<15i", self.data, off)
+            flts = struct.unpack_from("<15f", self.data, off)
+            rec = {
+                "index": i,
+                "rect_index": words[0],
+                "f1": flts[1],
+                "f2": flts[2],
+                "rotation_rad": flts[3],
+                "x": flts[4],
+                "y": flts[5],
+                "w6": words[6],
+                "w7": words[7],
+                "w8": words[8],
+                "f9": flts[9],
+                "w10": words[10],
+                "w11": words[11],
+                "w12": words[12],
+                "w13": words[13],
+                "w14": words[14],
+            }
+            if 0 <= words[0] < nrect:
+                r = struct.unpack_from("<4i", self.data, self.ptrs[0] + words[0] * 16)
+                rec["rect_is_dummy_sentinel"] = r == DUMMY_RECT
+            out.append(rec)
+        return out
+
+    def groups(self) -> List[Dict[str, Any]]:
+        count = self.header[3]
+        start, _ = self._span(self.ptrs[2], count, 8)
+        out = []
+        nspr = self.header[2]
+        for i in range(count):
+            first, n = struct.unpack_from("<ii", self.data, start + i * 8)
+            rec = {"index": i, "sprite_start": first, "sprite_count": n}
+            if first < 0 or n < 0 or first + n > nspr:
+                rec["out_of_range"] = True
+            out.append(rec)
+        return out
+
+    def keyframes(self) -> List[Dict[str, Any]]:
+        count = self.header[4]
+        start, _ = self._span(self.ptrs[3], count, 36)
+        out = []
+        ng = self.header[3]
+        for i in range(count):
+            off = start + i * 36
+            ints = struct.unpack_from("<9i", self.data, off)
+            flts = struct.unpack_from("<9f", self.data, off)
+            rec = {
+                "index": i,
+                "group_index": ints[0],
+                "time": flts[1],
+                "interp": ints[2],
+                "w3": ints[3],
+                "value": flts[4],
+                "w5": ints[5],
+                "w6": ints[6],
+                "w7": ints[7],
+                "w8": ints[8],
+            }
+            if not (0 <= ints[0] < ng):
+                rec["group_out_of_range"] = True
+            rec["interp_role"] = {INTERP_HOLD: "hold_or_step_candidate"}.get(ints[2], "unverified")
+            out.append(rec)
+        return out
+
+    def rec20(self) -> List[Dict[str, Any]]:
+        count = self.header[5]
+        start, _ = self._span(self.ptrs[4], count, 20)
+        out = []
+        for i in range(count):
+            words = struct.unpack_from("<5i", self.data, start + i * 20)
+            out.append({"index": i, "w0": words[0], "w1": words[1], "w2": words[2],
+                        "w3": words[3], "w4": words[4]})
+        return out
+
+    def links(self) -> List[Dict[str, Any]]:
+        count = self.header[6]
+        start, _ = self._span(self.ptrs[5], count, 12)
+        out = []
+        nch = self.header[7]
+        nnames = self.header[11]
+        for i in range(count):
+            name_i, ch_i, flags = struct.unpack_from("<3I", self.data, start + i * 12)
+            rec = {"index": i, "name_index": name_i, "channel_index": ch_i, "flags": flags}
+            if name_i >= nnames or ch_i >= nch:
+                rec["out_of_range"] = True
+            out.append(rec)
+        return out
+
+    def channels(self) -> List[Dict[str, Any]]:
+        count = self.header[7]
+        start, _ = self._span(self.ptrs[6], count, 112)
+        out = []
+        nkf = self.header[4]
+        n20 = self.header[5]
+        nlink = self.header[6]
+        for i in range(count):
+            off = start + i * 112
+            words = struct.unpack_from("<28i", self.data, off)
+            flts = struct.unpack_from("<28f", self.data, off)
+            rec = {
+                "index": i,
+                "kf0_start": words[0],
+                "kf0_count": words[1],
+                "kf1_start": words[2],
+                "kf1_count": words[3],
+                "duration": flts[4],
+                "rec20_index": words[5],
+                "w6": words[6],
+                "flag_word23": words[23],
+                "link_start": words[26],
+                "link_count": words[27],
+                "unused_minus1_7_15": all(w == -1 for w in words[7:16]),
+                "w20_as_float": flts[20],
+            }
+            for key, start_i, n in (("kf0", words[0], words[1]), ("kf1", words[2], words[3])):
+                if n < 0 or start_i < 0 or start_i + n > nkf:
+                    rec[key + "_out_of_range"] = True
+            if words[5] != -1 and not (0 <= words[5] < n20):
+                rec["rec20_out_of_range"] = True
+            if words[27] and not (0 <= words[26] and words[26] + words[27] <= nlink):
+                rec["link_span_out_of_range"] = True
+            out.append(rec)
+        return out
+
+    def anim_names(self) -> List[str]:
+        count = self.header[11]
+        dir_off = self.ptrs[ANIM_DIR_PTR]
+        pool_off = self.ptrs[ANIM_POOL_PTR]
+        if count == 0:
+            return []
+        if dir_off + count * 2 > len(self.data) or pool_off >= len(self.data):
+            raise SprError("animation name directory is out of range")
+        names = []
+        pool = self.data[pool_off:]
+        for i in range(count):
+            rel = struct.unpack_from("<H", self.data, dir_off + i * 2)[0]
+            if rel == 0xFFFF:
+                names.append("")
+                continue
+            stop = pool.find(b"\0", rel)
+            if stop < 0:
+                raise SprError("animation name %d is not NUL-terminated" % i)
+            raw = pool[rel:stop]
+            if not all(32 <= b < 127 for b in raw):
+                raise SprError("animation name %d is not printable ASCII" % i)
+            names.append(raw.decode("ascii"))
+        return names
+
+    def find_anim(self, name: str) -> int:
+        try:
+            return self.anim_names().index(name)
+        except ValueError:
+            return -1
+
+    def clip(self, name: str) -> Dict[str, Any]:
+        names = self.anim_names()
+        try:
+            ordinal = names.index(name)
+        except ValueError:
+            raise SprError("animation %r is not in name table 3" % name)
+        channels = self.channels()
+        keyframes = self.keyframes()
+        groups = self.groups()
+        sprites = self.sprites()
+        used = [lnk for lnk in self.links() if lnk["name_index"] == ordinal]
+        parts = []
+        for lnk in used:
+            ch = channels[lnk["channel_index"]]
+            parts.append({
+                "link_index": lnk["index"],
+                "link_flags": lnk["flags"],
+                "channel": ch,
+                "tracks": [
+                    _expand_track("kf0", ch["kf0_start"], ch["kf0_count"], keyframes, groups, sprites),
+                    _expand_track("kf1", ch["kf1_start"], ch["kf1_count"], keyframes, groups, sprites),
+                ],
+            })
+        return {"name": name, "ordinal": ordinal, "parts": parts}
+
+    def summary(self) -> Dict[str, Any]:
+        rects = self.rects()
+        dummy = [r for r in rects if r.get("dummy_sentinel")]
+        unclassified = [r for r in rects if r.get("negative_x_unclassified")]
+        names = self.anim_names()
+        return {
+            "byte_length": len(self.data),
+            "header": self.header,
+            "pointers": self.ptrs,
+            "counts": {
+                "rects": self.header[1],
+                "sprites_60": self.header[2],
+                "groups_8": self.header[3],
+                "keyframes_36": self.header[4],
+                "rec20": self.header[5],
+                "links_12": self.header[6],
+                "channels_112": self.header[7],
+                "anim_names": self.header[11],
+            },
+            "anim_names": names,
+            "has_idle": "Idle" in names or "idle" in names,
+            "rect_negative_x": {
+                "count": sum(1 for r in rects if r["x"] < 0),
+                "dummy_sentinel_count": len(dummy),
+                "unclassified_count": len(unclassified),
+                "dummy_tuple": list(DUMMY_RECT),
+            },
+        }
+
+    def sanitize_clip(self, name: str) -> Dict[str, Any]:
+        """Structure, counts, timing and transform maths. No asset bytes."""
+        clip = self.clip(name)
+        return json.loads(json.dumps(clip, default=_json_clean))
+
+
+def _expand_track(label: str, start: int, count: int, keyframes, groups, sprites) -> Dict[str, Any]:
+    keys = []
+    times_mono = True
+    prev_t = None
+    for kf in keyframes[start:start + count]:
+        entry = dict(kf)
+        if prev_t is not None and kf["time"] < prev_t:
+            times_mono = False
+        prev_t = kf["time"]
+        gi = kf["group_index"]
+        if 0 <= gi < len(groups) and not groups[gi].get("out_of_range"):
+            g = groups[gi]
+            entry["sprites"] = sprites[g["sprite_start"]:g["sprite_start"] + g["sprite_count"]]
+        keys.append(entry)
+    return {"label": label, "start": start, "count": count, "times_monotonic": times_mono, "keys": keys}
+
+
+def _json_clean(obj: Any) -> Any:
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            return None
+    raise TypeError(type(obj))
+
+
+# ---------------------------------------------------------------------------
+# Synthetic fixture (no game art)
+# ---------------------------------------------------------------------------
+
+def build_synthetic_jump() -> bytes:
+    """A minimal well-formed SPR that contains a clip named Jump.
+
+    Layout (all counts exact, 8-byte padding between implicit tables):
+      rects: dummy sentinel + one 20x20 tile at (10, 10)
+      sprites: dummy-ref (identity) + visible sprite with x=-12.5, y=3, rot=0
+      groups: [dummy], [visible]
+      keyframes: t=0 hold dummy; t=6 interp=1 value=1 visible; t=12 hold visible
+      one 112-byte channel, duration 12.0, one 12-byte link, name "Jump"
+    """
+    rects = [DUMMY_RECT, (10, 10, 20, 20)]
+    # 15 words: rect, 5 floats (f1,f2,rot,x,y), then w6..w14
+    def pack_sprite(rect_i, f1, f2, rot, x, y, w8=255):
+        words = [0] * 15
+        words[0] = rect_i
+        packed = bytearray(60)
+        struct.pack_into("<i", packed, 0, rect_i)
+        struct.pack_into("<5f", packed, 4, f1, f2, rot, x, y)
+        struct.pack_into("<3i", packed, 24, -1, -1, w8)
+        struct.pack_into("<f", packed, 36, 1.0)
+        struct.pack_into("<4i", packed, 40, 0, -1, 0, -1)
+        struct.pack_into("<i", packed, 56, -1)
+        return bytes(packed)
+
+    sprites = [
+        pack_sprite(0, 1.0, 1.0, 0.0, 0.0, 0.0),
+        pack_sprite(1, 1.0, 1.0, 0.0, -12.5, 3.0),
+    ]
+    groups = [(0, 1), (1, 1)]  # dummy, visible
+
+    def pack_kf(group, time, interp, value):
+        buf = bytearray(36)
+        struct.pack_into("<i", buf, 0, group)
+        struct.pack_into("<f", buf, 4, time)
+        struct.pack_into("<i", buf, 8, interp)
+        struct.pack_into("<i", buf, 12, 0)
+        struct.pack_into("<f", buf, 16, value)
+        struct.pack_into("<4i", buf, 20, 0, -1, 0, -1)
+        return bytes(buf)
+
+    keyframes = [
+        pack_kf(0, 0.0, INTERP_HOLD, 0.0),
+        pack_kf(1, 6.0, 1, 1.0),
+        pack_kf(1, 12.0, INTERP_HOLD, 1.0),
+    ]
+    rec20 = [struct.pack("<5i", 0, 0, 1, 0, 0)]
+    links = [struct.pack("<3I", 0, 0, 0)]  # name 0 = Jump, channel 0
+
+    def pack_channel(kf0_start, kf0_count, kf1_start, kf1_count, duration, rec20_i=0):
+        words = [-1] * 28
+        words[0] = kf0_start
+        words[1] = kf0_count
+        words[2] = kf1_start
+        words[3] = kf1_count
+        buf = bytearray(112)
+        for i, w in enumerate(words):
+            struct.pack_into("<i", buf, i * 4, w)
+        struct.pack_into("<f", buf, 16, duration)
+        struct.pack_into("<i", buf, 20, rec20_i)
+        struct.pack_into("<i", buf, 24, 1)          # w6 observed always 1
+        for i in range(7, 16):
+            struct.pack_into("<i", buf, i * 4, -1)
+        for i in range(16, 20):
+            struct.pack_into("<i", buf, i * 4, 0)
+        struct.pack_into("<f", buf, 80, 1.0)        # w20
+        struct.pack_into("<i", buf, 92, 0x10)       # flag word 23, as in RING Jump
+        struct.pack_into("<i", buf, 96, -1)
+        struct.pack_into("<i", buf, 100, -1)
+        struct.pack_into("<i", buf, 104, 0)         # link start
+        struct.pack_into("<i", buf, 108, 0)         # link count 0 (lookup 0x4F3D90 unused)
+        return bytes(buf)
+
+    channels = [pack_channel(0, 3, 0, 0, 12.0, 0)]
+    names = ["Jump"]
+
+    return _assemble(
+        rects, sprites, groups, keyframes, rec20, links, channels, names
+    )
+
+
+def _align(n: int, k: int = 8) -> int:
+    return (n + (k - 1)) & ~(k - 1)
+
+
+def _assemble(rects, sprites, groups, keyframes, rec20, links, channels, names) -> bytes:
+    # Place tables in pointer order, padding to 8 bytes between them.
+    chunks = {}  # ptr index -> bytes
+    # 0: rects, 1: sprites (starts at end of rects; 60-byte table lives in the
+    # gap before groups). We store that by giving ptrs[1] = end of rects and
+    # ptrs[2] = start of groups after sprites+pad.
+    body_order = []  # list of (ptr_index or 'gap', payload)
+
+    def pad_to(buf: bytearray, align: int = 8) -> None:
+        while len(buf) % align:
+            buf.append(0)
+
+    header = bytearray(MIN_SIZE)  # filled later
+    payload = bytearray()
+
+    def place(blob: bytes) -> int:
+        pad_to(payload, 8)
+        off = MIN_SIZE + len(payload)
+        payload.extend(blob)
+        return off
+
+    rect_blob = b"".join(struct.pack("<4i", *r) for r in rects)
+    off_rects = place(rect_blob)
+    # sprites immediately follow (relocate/reader use ptrs[1] as start)
+    # no forced pad so start can equal end of rects
+    off_sprites = MIN_SIZE + len(payload)
+    for s in sprites:
+        payload.extend(s)
+    off_groups = place(b"".join(struct.pack("<ii", *g) for g in groups))
+    off_kf = place(b"".join(keyframes))
+    off_r20 = place(b"".join(rec20) if rec20 else b"\x00" * 20)
+    off_links = place(b"".join(links))
+    off_ch = place(b"".join(channels))
+    # leftover pointers: palette / name tables / unused
+    # name directory + pool at ptrs 21/22
+    dir_blob = bytearray()
+    pool = bytearray()
+    for name in names:
+        dir_blob.extend(struct.pack("<H", len(pool)))
+        pool.extend(name.encode("ascii") + b"\0")
+    off_dir = place(bytes(dir_blob))
+    off_pool = place(bytes(pool))
+    # palettes etc. can share the pool start (counts for those tables are 0 or 1)
+    off_tail = off_pool
+
+    ptrs = [0] * PTR_COUNT
+    ptrs[0] = off_rects
+    ptrs[1] = off_sprites
+    ptrs[2] = off_groups
+    ptrs[3] = off_kf
+    ptrs[4] = off_r20
+    ptrs[5] = off_links
+    ptrs[6] = off_ch
+    for i in range(7, 21):
+        ptrs[i] = off_tail
+    ptrs[21] = off_dir
+    ptrs[22] = off_pool
+    for i in range(23, 27):
+        ptrs[i] = off_tail
+
+    header_words = [0] * 14
+    header_words[1] = len(rects)
+    header_words[2] = len(sprites)
+    header_words[3] = len(groups)
+    header_words[4] = len(keyframes)
+    header_words[5] = max(len(rec20), 1) if rec20 else 1
+    header_words[6] = len(links)
+    header_words[7] = len(channels)
+    header_words[11] = len(names)
+
+    buf = bytearray(MIN_SIZE + len(payload))
+    struct.pack_into("<14I", buf, 0, *header_words)
+    for i, p in enumerate(ptrs):
+        struct.pack_into("<Q", buf, PTRS_OFF + i * 8, p)
+    buf[MIN_SIZE:] = payload
+    return bytes(buf)
+
+
+def sample_clip(clip: Dict[str, Any], times: Sequence[float]) -> List[Dict[str, Any]]:
+    """Per-time dump of each channel's tracks. Does not invent easing for interp 1/2:
+    keys are listed with the nearest hold (interp -1 or last key whose time <= t).
+    """
+    samples = []
+    for t in times:
+        item = {"t": t, "parts": []}
+        for part in clip["parts"]:
+            dur = part["channel"]["duration"]
+            tracks = []
+            for tr in part["tracks"]:
+                chosen = None
+                for key in tr["keys"]:
+                    if key["time"] <= t + 1e-6:
+                        chosen = key
+                    else:
+                        break
+                if chosen is None and tr["keys"]:
+                    chosen = tr["keys"][0]
+                    mid = {"note": "t is before the first key; first key shown, not interpolated"}
+                else:
+                    mid = {}
+                if chosen and chosen.get("interp") not in (INTERP_HOLD, None) and any(
+                    k["time"] > t for k in tr["keys"]
+                ):
+                    mid["interp_unverified"] = chosen["interp"]
+                tracks.append({"label": tr["label"], "key": chosen, **mid})
+            item["parts"].append({
+                "channel_index": part["channel"]["index"],
+                "duration": dur,
+                "ended": t > dur + 1e-6,
+                "tracks": tracks,
+            })
+        samples.append(item)
+    return samples

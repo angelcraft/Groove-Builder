@@ -1,0 +1,2365 @@
+{
+  "build": "03FF4A3B",
+  "sample": "type_00/main.spr (Hoop Trundling RING, legal local copy, not redistributed)",
+  "byte_length": 55271,
+  "counts": {
+    "rects": 61,
+    "sprites_60": 282,
+    "groups_8": 144,
+    "keyframes_36": 281,
+    "rec20": 258,
+    "links_12": 82,
+    "channels_112": 162,
+    "anim_names": 28
+  },
+  "anim_names": [
+    "Jump",
+    "Hit",
+    "Touch",
+    "Reset",
+    "Pa",
+    "Pi",
+    "Pu",
+    "Pe",
+    "Po",
+    "FlyStart",
+    "FlyEnd",
+    "FlyPass",
+    "Burst",
+    "SetupFly",
+    "ScreenOut",
+    "ScreenIn",
+    "MaskStep",
+    "MaskOpen",
+    "ZoomIn",
+    "ZoomOut",
+    "BgStep",
+    "BgTutorial",
+    "NightMode",
+    "BlackMode",
+    "SleepMode",
+    "CastMask",
+    "Remix8",
+    "Remix16"
+  ],
+  "has_idle": false,
+  "rect_negative_x": {
+    "count": 37,
+    "dummy_sentinel_count": 37,
+    "unclassified_count": 0,
+    "dummy_tuple": [
+      -43,
+      6,
+      37,
+      37
+    ]
+  },
+  "native_reader": {
+    "relocate_0x500760": {
+      "relocated_flag": true,
+      "word0": 1,
+      "pointers_match": true,
+      "n_pointers": 27
+    },
+    "find_anim_0x4F3340_Jump": 0,
+    "get_channel_0x4F2BA0": [
+      {
+        "index": 70,
+        "ok": true
+      },
+      {
+        "index": 83,
+        "ok": true
+      },
+      {
+        "index": 83,
+        "ok": true
+      }
+    ],
+    "get_keyframe_0x4F2B40": {
+      "index": 93,
+      "ok": true
+    }
+  },
+  "Jump": {
+    "name": "Jump",
+    "ordinal": 0,
+    "parts": [
+      {
+        "link_index": 18,
+        "link_flags": 0,
+        "channel": {
+          "index": 70,
+          "kf0_start": 93,
+          "kf0_count": 3,
+          "kf1_start": 146,
+          "kf1_count": 1,
+          "duration": 12.0,
+          "rec20_index": 69,
+          "w6": 1,
+          "flag_word23": 16,
+          "link_start": 23,
+          "link_count": 0,
+          "unused_minus1_7_15": true,
+          "w20_as_float": 1.0
+        },
+        "tracks": [
+          {
+            "label": "kf0",
+            "start": 93,
+            "count": 3,
+            "times_monotonic": false,
+            "keys": [
+              {
+                "index": 93,
+                "group_index": 20,
+                "time": 6.0,
+                "interp": 2,
+                "w3": 0,
+                "value": 1.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "unverified",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              },
+              {
+                "index": 94,
+                "group_index": 77,
+                "time": 6.0,
+                "interp": 1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "unverified",
+                "sprites": [
+                  {
+                    "index": 188,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 150.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              },
+              {
+                "index": 95,
+                "group_index": 20,
+                "time": 0.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "kf1",
+            "start": 146,
+            "count": 1,
+            "times_monotonic": true,
+            "keys": [
+              {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "link_index": 52,
+        "link_flags": 0,
+        "channel": {
+          "index": 83,
+          "kf0_start": 125,
+          "kf0_count": 1,
+          "kf1_start": 155,
+          "kf1_count": 0,
+          "duration": 12.0,
+          "rec20_index": 81,
+          "w6": 1,
+          "flag_word23": 16,
+          "link_start": 60,
+          "link_count": 0,
+          "unused_minus1_7_15": true,
+          "w20_as_float": 1.0
+        },
+        "tracks": [
+          {
+            "label": "kf0",
+            "start": 125,
+            "count": 1,
+            "times_monotonic": true,
+            "keys": [
+              {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "kf1",
+            "start": 155,
+            "count": 0,
+            "times_monotonic": true,
+            "keys": []
+          }
+        ]
+      },
+      {
+        "link_index": 53,
+        "link_flags": 0,
+        "channel": {
+          "index": 83,
+          "kf0_start": 125,
+          "kf0_count": 1,
+          "kf1_start": 155,
+          "kf1_count": 0,
+          "duration": 12.0,
+          "rec20_index": 81,
+          "w6": 1,
+          "flag_word23": 16,
+          "link_start": 60,
+          "link_count": 0,
+          "unused_minus1_7_15": true,
+          "w20_as_float": 1.0
+        },
+        "tracks": [
+          {
+            "label": "kf0",
+            "start": 125,
+            "count": 1,
+            "times_monotonic": true,
+            "keys": [
+              {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "kf1",
+            "start": 155,
+            "count": 0,
+            "times_monotonic": true,
+            "keys": []
+          }
+        ]
+      }
+    ]
+  },
+  "samples_0_3_6_9_12": [
+    {
+      "t": 0.0,
+      "parts": [
+        {
+          "channel_index": 70,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 93,
+                "group_index": 20,
+                "time": 6.0,
+                "interp": 2,
+                "w3": 0,
+                "value": 1.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "unverified",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated",
+              "interp_unverified": 2
+            },
+            {
+              "label": "kf1",
+              "key": {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 3.0,
+      "parts": [
+        {
+          "channel_index": 70,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 93,
+                "group_index": 20,
+                "time": 6.0,
+                "interp": 2,
+                "w3": 0,
+                "value": 1.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "unverified",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated",
+              "interp_unverified": 2
+            },
+            {
+              "label": "kf1",
+              "key": {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 6.0,
+      "parts": [
+        {
+          "channel_index": 70,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 95,
+                "group_index": 20,
+                "time": 0.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              }
+            },
+            {
+              "label": "kf1",
+              "key": {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 9.0,
+      "parts": [
+        {
+          "channel_index": 70,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 95,
+                "group_index": 20,
+                "time": 0.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              }
+            },
+            {
+              "label": "kf1",
+              "key": {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              },
+              "note": "t is before the first key; first key shown, not interpolated"
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 12.0,
+      "parts": [
+        {
+          "channel_index": 70,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 95,
+                "group_index": 20,
+                "time": 0.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 60,
+                    "rect_index": 20,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.0,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": true
+                  }
+                ]
+              }
+            },
+            {
+              "label": "kf1",
+              "key": {
+                "index": 146,
+                "group_index": 55,
+                "time": 6.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        },
+        {
+          "channel_index": 83,
+          "duration": 12.0,
+          "ended": false,
+          "tracks": [
+            {
+              "label": "kf0",
+              "key": {
+                "index": 125,
+                "group_index": 55,
+                "time": 12.0,
+                "interp": -1,
+                "w3": 0,
+                "value": 0.0,
+                "w5": 0,
+                "w6": -1,
+                "w7": 0,
+                "w8": -1,
+                "interp_role": "hold_or_step_candidate",
+                "sprites": [
+                  {
+                    "index": 145,
+                    "rect_index": 47,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.15229836106300354,
+                    "x": 76.39697265625,
+                    "y": 42.263458251953125,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 146,
+                    "rect_index": 38,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": 22.776580810546875,
+                    "y": 180.3063507080078,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 147,
+                    "rect_index": 37,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": 0.06846420466899872,
+                    "x": -2.05466365814209,
+                    "y": 190.9981231689453,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  },
+                  {
+                    "index": 148,
+                    "rect_index": 46,
+                    "f1": 1.0,
+                    "f2": 1.0,
+                    "rotation_rad": -0.22733736038208008,
+                    "x": -69.49746704101562,
+                    "y": 38.31370544433594,
+                    "w6": -1,
+                    "w7": -1,
+                    "w8": 255,
+                    "f9": 1.0,
+                    "w10": 0,
+                    "w11": -1,
+                    "w12": 0,
+                    "w13": -1,
+                    "w14": -1,
+                    "rect_is_dummy_sentinel": false
+                  }
+                ]
+              }
+            },
+            {
+              "label": "kf1",
+              "key": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "No texture or image bytes are included.",
+    "interp 1 and 2 are dumped as recorded; easing is not claimed.",
+    "Rectangle (-43, 6, 37, 37) is the dummy sentinel, not an atlas crop.",
+    "All 37 negative-X rectangles are the dummy sentinel (-43, 6, 37, 37).",
+    "Jump's visible parts use group 55 (4 sprites); some translation X values are negative offsets, not sentinels.",
+    "Channel 70's primary track (keyframes 93-95) points at dummy sprites; times are not monotonic (6, 6, 0), so the span is not a single sorted curve.",
+    "Idle is absent from name table 3 on this sample.",
+    "A second official RING variant was not present on the research box."
+  ]
+}
