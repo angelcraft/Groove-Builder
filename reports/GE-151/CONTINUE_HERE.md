@@ -387,3 +387,10 @@ hilo. No se aprueba entregar un módulo instalable.
   - `check_v0_arm64 --installed-registry` OK;
   - `test_v0_loader` 4/4.
 - Pendiente de coordinar: orden de ranuras y reutilización de ids (§3b).
+
+## GE-152 t175u: revisión Orochi Recorder a190d14
+
+Ver OROCHI_RECORDER_REVIEW.md. Compatible según el código fuente de ambos proyectos (ningún ALTA/MEDIA; residuales BAJA/INFO).
+wait/initSubScene bajan de ALTA a BAJA solo para a190d14. b2int foreign_recorder: T10 66/66 en ambos perfiles.
+Pendiente: el JSON `--detail` del usuario (comandos exactos en §9; herramienta fijada en 5c0694a), la identidad del subsdk1 (`recorder_headers`) y HoopDX.
+Build de Orochi no reproducido (LTO lld 19 segfault). Sin pruebas físicas ni instalación.
