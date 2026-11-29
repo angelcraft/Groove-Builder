@@ -22,12 +22,12 @@ def discover(query,expected_main,marker_offset,marker):
         if not re.fullmatch('[0-9a-f]{'+str(2*size)+'}',response):raise ValueError('Incomplete read-only reader response')
         return bytes.fromhex(response)
     def address(value,alignment=8):
-        if type(value) is not int or not 0x10000<=value<2**47 or value%alignment:
+        if type(value) is not int or not 0x10000<=value<2**39 or value%alignment:
             raise ValueError('Null/unaligned/out-of-range loader pointer')
         return value
     def peek(ptr,size):
         address(ptr,1)
-        if not 1<=size<=128 or ptr+size>=2**47:raise ValueError('Invalid bounded loader read')
+        if not 1<=size<=128 or ptr+size>2**39:raise ValueError('Invalid bounded loader read')
         return exact(f'peekAbsolute 0x{ptr:x} {size}',size)
     def scalar(ptr):return struct.unpack('<Q',peek(ptr,8))[0]
     def relative(value):

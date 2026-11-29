@@ -33,6 +33,11 @@ def audit(root,out):
         args=shlex.split(line)
         if '-c' in args and any(str(root/'src')+'/' in s and s.endswith('.cpp') for s in args): selected.append(args)
     expected={str(root/'src'/Path(name).name) for name in manifest['sources'] if name.startswith('engine/src/') and name.endswith('.cpp')}
+    observer=str(root/'src'/'observe.cpp')
+    if manifest.get('observe_only') is True:
+        expected={observer}
+    else:
+        expected.discard(observer)
     actual={next(s for s in args if s.endswith('.cpp')) for args in selected}
     if actual!=expected or len(selected)!=len(expected):raise ValueError('Engine translation units differ from build manifest')
     out.mkdir(parents=True)

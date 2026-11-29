@@ -60,6 +60,21 @@ void reset(){
 void launch(){assert(run(Hook::Launch,{{reinterpret_cast<uintptr_t>(mapA),0,1,1}})==0x87654321);assert(last.x[2]==0&&last.x[3]==0);assert(bits==0x2A);}
 }
 int main(){
+ // Every installed prefix must delegate, including MapInit, without calling FS
+ // or interpreting a foreign Stage as a custom session.
+ Backend partial{Base,{[](uintptr_t,void*,size_t)->bool{assert(false);return false;},
+                       [](uintptr_t,const void*,size_t)->bool{assert(false);return false;}},{}};
+ partial.installComplete=[](){return false;};
+ partial.mapInitHook=[](){assert(false);};
+ static unsigned delegates;
+ for(auto& fn:partial.original)fn=[](uint64_t a,uint64_t b,uint64_t c,uint64_t d,uint64_t e,uint64_t f,uint64_t g,uint64_t h){
+    ++delegates;assert(a==1&&b==2&&c==3&&d==4&&e==5&&f==6&&g==7&&h==8);return uint64_t(91);};
+ assert(groove_v0_bind(&partial));
+ for(unsigned i=0;i<unsigned(Hook::Count);++i)assert(dispatch(Hook(i),{{1,2,3,4,5,6,7,8}})==91);
+ assert(delegates==unsigned(Hook::Count)&&!groove_v0_session_active());
+ reset();
+ assert(run(Hook::InitGameplay,{{0xdeadbeef,2,3,4,5,6,7,8}})==0x87654321);
+ assert(calls[unsigned(Hook::InitGameplay)]==1&&last.x[0]==0xdeadbeef&&!groove_v0_session_active());
  reset();
  // MapCell maps only exact A/B, never 180 entries by shared id.
  for(int w=0;w<3;++w)for(int c=0;c<12;++c)for(int r=0;r<5;++r){

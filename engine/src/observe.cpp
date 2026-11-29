@@ -9,10 +9,10 @@ extern "C" void hkMain(){
     auto& out=groove_observation;
     out.version=1;
     const auto* module=hk::ro::getMainModule();
-    if(!module){out.status=1;return;}
+    if(!module){__atomic_store_n(&out.status,1u,__ATOMIC_RELEASE);return;}
     constexpr uint8_t id[]={3,255,74,59,236,150,189,227,162,227,124,227,170,76,170,12,174,137,53,168};
     auto* build=module->getBuildId();
-    if(!build || __builtin_memcmp(build,id,sizeof(id))){out.status=2;return;}
+    if(!build || __builtin_memcmp(build,id,sizeof(id))){__atomic_store_n(&out.status,2u,__ATOMIC_RELEASE);return;}
     const auto text=module->text();
     auto inspect=[&](const auto& list){
         for(const auto& site:list){

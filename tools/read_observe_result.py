@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import socket
 import struct
+import time
+import sys
 from elftools.elf.elffile import ELFFile
 from verify_engine_artifacts import verify
 from rtld_observation import discover
@@ -44,7 +46,7 @@ def capture(query, root):
         title=exact('getTitleID',8).hex()
         build=exact('getBuildID',8).hex()
         main=int.from_bytes(exact('getMainNsoBase',8),'big')
-        if title!='0100d9f01d474000' or build!='03ff4a3bec96bde3' or not main or main%4096:
+        if title!='0100d9f01d474000' or build!='03ff4a3bec96bde3' or not 0x10000<=main<1<<39 or main%4096:
             raise ValueError("process identity mismatch")
         return main
 
@@ -84,10 +86,31 @@ if __name__=='__main__':
     args=p.parse_args()
     if not args.host.is_private or args.host.is_unspecified or args.host.is_multicast:
         p.error("trusted local endpoint required")
-    with socket.create_connection((str(args.host),6000),timeout=4) as sock, sock.makefile('rb') as channel:
-        def query(command):
-            sock.sendall(command.encode('ascii')+b'\r\n')
-            line=channel.readline(260)
-            if not line.endswith(b'\n'):raise ValueError("incomplete reply")
-            return line.rstrip(b'\r\n').decode('ascii')
-        print(json.dumps(capture(query,args.build),indent=2))
+    deadline=time.monotonic()+90
+    def remaining():
+        left=deadline-time.monotonic()
+        if left<=0:raise TimeoutError("total capture deadline expired")
+        return min(left,4)
+    try:
+        with socket.create_connection((str(args.host),6000),timeout=remaining()) as sock:
+            def query(command):
+                if command not in ('getTitleID','getBuildID','getMainNsoBase') and not re.fullmatch(
+                    r'peekAbsolute 0x[0-9a-f]+ (?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])',command):
+                    raise ValueError("unsupported read command")
+                sock.settimeout(remaining())
+                sock.sendall(command.encode('ascii')+b'\r\n')
+                line=bytearray()
+                while len(line)<260:
+                    sock.settimeout(remaining())
+                    part=sock.recv(260-len(line))
+                    if not part:raise ConnectionError("reader disconnected")
+                    line.extend(part)
+                    if b'\n' in line:
+                        if line.count(b'\n')!=1 or line[-1]!=10:raise ValueError("unexpected extra reply")
+                        return line.rstrip(b'\r\n').decode('ascii')
+                raise ValueError("oversized reader response")
+            result=capture(query,args.build)
+            remaining()
+            print(json.dumps(result,indent=2))
+    except (ValueError,OSError) as exc:
+        sys.exit(f"Capture rejected: {exc}")

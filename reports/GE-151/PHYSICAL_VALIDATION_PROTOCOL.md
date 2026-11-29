@@ -247,3 +247,23 @@ Ejecutar §9 y repetir la fase 0. El resultado debe ser igual que la línea base
   - versión efectiva de Orochi.
 - syncDirectory, tx-ID entre reinicios, exclusión multinúcleo, join Horizon y pila transitiva.
 - Aprobación GE-154 y autorización explícita del propietario con hashes exactos.
+
+### Lector de fase 1b (preparación offline)
+En Android/Termux instalar Python con `pkg install python clang`. En PC usar Python 3.
+Desde el directorio del kit, preparar el lector con
+`python -m pip install pyelftools==0.33 lz4==4.4.5`. Comprobar
+`sha256sum -c SHA256SUMS` y `python tools/verify_engine_artifacts.py .`.
+Una vez autorizada la fase física y cargado el módulo exacto, usar exclusivamente
+el endpoint LAN de confianza ya existente, sin exponer el puerto 6000.
+Ejecutar `python tools/read_observe_result.py . IP_PRIVADA > lectura.json`.
+Aceptar el JSON solo con salida 0. Un error deja la captura inconclusa.
+El cliente permite tres consultas de identidad y lecturas de hasta 128 bytes,
+direcciones de 39 bits, 4 segundos por operación y 90 segundos en total.
+El servicio remoto tiene otras capacidades. Conservar el JSON localmente.
+
+El protocolo revisado de sys-botbase (olliz0r, ae13548c) no proporciona el PID
+del proceso adjunto en estas consultas. Reiniciar el título invalida la sesión,
+incluso si reutiliza bases. El lector comprueba identidad, bases, RTLD y RX
+en ambos extremos. getBuildID aporta ocho bytes; hkMain compara veinte.
+Los SHA del perfil RTLD identifican las fuentes del perfil. El estado 4 registra
+las 93 firmas observadas durante hkMain; otro módulo puede intervenir después.

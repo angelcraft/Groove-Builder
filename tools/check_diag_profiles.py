@@ -47,7 +47,7 @@ def check(active, observe):
         records[(start+mod,28)]=module_ro[mod-ro_off:mod-ro_off+28]
         records[(start+ro_off,32)]=module_ro[:32]
         record=start+elf.get_section_by_name('.symtab').get_symbol_by_name('groove_observation')[0]['st_value']
-    for fault in ('none','different-main','different-text','torn-record'):
+    for fault in ('none','different-main','different-text','torn-record','broken-list','ambiguous','out-of-range','disconnect','incomplete'):
         counters={'main':0,'record':0}
         def query(cmd):
             if cmd=='getTitleID':return '0100d9f01d474000'
@@ -58,6 +58,21 @@ def check(active, observe):
             op,addr,n=cmd.split()
             addr,n=int(addr,16),int(n)
             assert op=='peekAbsolute' and 0<n<=128
+            if fault=='disconnect':raise ConnectionError("synthetic disconnect")
+            if fault=='incomplete':return 'aa'
+            if fault=='out-of-range' and addr==head:return struct.pack('<QQ',1<<39,nodes[-1]).hex()
+            if fault=='broken-list' and addr==nodes[1]:return (bytes(16)+records[(addr,n)][16:]).hex()
+            if fault=='ambiguous':
+                extra=start+0x2000000
+                extra_node=extra+mod+obj
+                if addr==nodes[1]:return (struct.pack('<Q',extra_node)+records[(addr,n)][8:]).hex()
+                if addr==nodes[2]:return (records[(addr,n)][:8]+struct.pack('<Q',extra_node)+records[(addr,n)][16:]).hex()
+                if addr==extra_node:
+                    node=bytearray(records[(nodes[1],64)])
+                    struct.pack_into('<QQ',node,0,nodes[2],nodes[1])
+                    struct.pack_into('<QQ',node,32,extra,extra+mod+dyn)
+                    return node.hex()
+                if extra<=addr<extra_node:addr-=extra-start
             if (addr,n) in records:return records[(addr,n)].hex()
             if addr==record:
                 counters['record']+=1
@@ -70,11 +85,11 @@ def check(active, observe):
         try:
             with patch('rtld_observation.loader_profile',return_value=profile):
                 result=capture(query,observe)
-        except ValueError:
+        except (ValueError,ConnectionError):
             if fault=='none':raise
         else:
             assert fault=='none' and result['checked']==93
-    print(f'{len(paths)} mounted paths isolated; four observation-reader scenarios passed')
+    print(f'{len(paths)} mounted paths isolated; nine observation-reader scenarios passed')
 
 
 if __name__=='__main__':

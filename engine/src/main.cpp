@@ -2283,6 +2283,7 @@ constexpr uintptr_t oV0PerfectSite = 0x206A54, oV0PerfectTarget = 0x2CC0;
 bool bindV0() {
     using H = groove::v0::Hook;
     static groove::v0::Backend b{};
+    b.installComplete=[](){return __atomic_load_n(&gV0Live,__ATOMIC_ACQUIRE);};
     b.mainBase = gBase;
     b.memory = {v0MemRead, v0MemWrite};
     b.original[unsigned(H::MapInit)] = v0h_map_init.orig;
@@ -2390,7 +2391,7 @@ extern "C" __attribute__((used, retain, visibility("default"))) unsigned groove_
 extern "C" __attribute__((used, retain, visibility("default"))) bool groove_emu_activate() {
     gB2Installed = gActive = gMultiActive = true;
     checkCueFns();
-    gV0Live = bindV0();
+    __atomic_store_n(&gV0Live,bindV0(),__ATOMIC_RELEASE);
     return gV0Live;
 }
 
@@ -2519,6 +2520,6 @@ extern "C" void hkMain() {
         logf("sky hook: layoutBake=%d mulColor=%d (atlas[57] multiply, HT3 only)", hBake, hMul);
     }
     installMulti(main);
-    gV0Live = installV0(main);
+    __atomic_store_n(&gV0Live,installV0(main),__ATOMIC_RELEASE);
    
 }

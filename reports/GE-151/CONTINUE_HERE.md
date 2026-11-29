@@ -317,3 +317,22 @@ instalación parcial y exclusión del Runner en Horizon. No hay prueba física.
 - Auditoría `reports/AUDIT/PR9_5c16651.md`: 62/62 persistente y 62/62 volátil (contrato propio), checks ARM64 OK.
 - Pendiente: informe real del propietario, acreditación del lector RAM, modo diagnóstico de GE-155, test negativo
   sin `profile.txt`. **Sin autorización de instalación ni pruebas físicas.**
+
+### Seguimiento de PR #9 desde a239eb6
+El lector exige el rango de 39 bits y un plazo total de 90 segundos. El protocolo
+físico incluye el procedimiento Termux/PC y el límite de identidad sin PID.
+Todos los estados finales del observador se publican con release. Un prefijo
+instalado de los wrappers V0 delega al original hasta la publicación del grupo
+completo. Esto presupone un trampoline válido; queda por acreditar la seguridad
+del instalador de bajo nivel ante fallo dentro de una escritura de instrucciones.
+No cubre la instalación de los grupos anteriores Multi/B2.
+
+Pruebas locales: suite de host completa, 29 rutas SD, nueve escenarios del lector,
+cuatro etiquetas inválidas/ausentes en el inicializador ARM64 final (SDK
+inyectado), InitGameplay ajeno sin sesión y cuatro escenarios de hkMain.
+ELF/NSO verificados en ambos perfiles. El dispatcher en Unicorn recorre las
+180 casillas y observa 688 bytes de pila con callbacks sintéticos. Los 62/62
+de cada perfil corresponden a la auditoría anterior. Falta una cota de pila que
+incluya originales y servicios y la revisión efectiva de coexistencia de Grokki.
+GE-155 debe acreditar staging y restauración antes del ZIP de instalación.
+Ninguna sesión física en esta revisión. El kit offline carece de árbol SD.

@@ -29,6 +29,7 @@ struct Backend {
     // After MapReturn (post of mapEnterFromStage) try H9 once; Pending/Blocked keep the session.
     bool persistOnMapReturn=false;
     bool volatileDiagnostic=false;
+    bool (*installComplete)()=nullptr; // live install publishes its final result
 };
 struct Acceptance {
     bool ownershipOnFailure,exclusiveRunnerMutation,noLateAppend,horizonJoin,transitiveStack,

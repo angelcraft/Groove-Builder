@@ -65,6 +65,7 @@ extern "C" V0_EXPORT unsigned groove_v0_fault(){return __atomic_load_n(&faults,_
 extern "C" V0_EXPORT uint64_t groove_v0_dispatch(uint64_t number,Frame* frame) {
     if(!frame || number>=unsigned(Hook::Count)) return fail();
     Hook h=Hook(number); Frame f=*frame;
+    if(backend.installComplete && !backend.installComplete()) return call(h,f);
     if(h==Hook::MapInit && backend.mapInitHook) backend.mapInitHook(); // outside the lease; may (re)load levels
     uintptr_t m=backend.mainBase+Manager;
     uintptr_t lr=f.lr>=backend.mainBase?f.lr-backend.mainBase:0;
