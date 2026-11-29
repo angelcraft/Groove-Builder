@@ -7,11 +7,10 @@
     {
       "python": "3.13.5",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 137,
+      "tests_run": 136,
       "failures": 0,
       "errors": 0,
       "skipped": [
-        "test_diag.CliAndGui.test_window_smoke: no tkinter display: No module named 'tkinter'",
         "test_gui.View.test_smoke: tkinter not available in this Python"
       ],
       "subtests_passed": 1489,
@@ -166,7 +165,7 @@
     {
       "python": "3.13.18",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 137,
+      "tests_run": 136,
       "failures": 0,
       "errors": 0,
       "skipped": [],
@@ -322,7 +321,7 @@
     {
       "python": "3.9.25",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 137,
+      "tests_run": 136,
       "failures": 0,
       "errors": 0,
       "skipped": [],
@@ -645,7 +644,7 @@
     "spec": "GE-154 comment 7257065167 + Codex DIAG_INSTALLER_CONTRACT.md @ 5c16651 (read-only)",
     "root": "sd:/groove-diag/ (new; never groove/)",
     "profile": "profile.txt = 'groove-diag/1' + LF (14 bytes), published last",
-    "tests": "tests/package/test_diag.py (43 tests; all 113 invalid corpus fixtures refused before touching the SD; crash/I/O error at every install, recovery and uninstall step; leftover copy-and-stop; tamper cases; lock; junction (Windows CI))",
+    "tests": "tests/package/test_diag.py (42 tests + window check in test_gui; all 113 invalid corpus fixtures refused before touching the SD; crash/I/O error at every install, recovery and uninstall step; leftover copy-and-stop; tamper cases; lock; junction (Windows CI))",
     "simulated_sd": "15/15 scenarios (8 diag-*); 17/17 with the frozen CLI",
     "ci_run": "pending"
   }

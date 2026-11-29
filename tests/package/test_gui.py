@@ -124,7 +124,33 @@ class View(unittest.TestCase):
         self.app.pkg.set(os.path.join(FIX, "invalid", "symlink.groove"))
         self.assertFalse(self.app.on_validate().ok)
         self.assertIn("ZIP_SYMLINK", self.app.log_text())
+        self.diag_window()
         self.root.update()
+
+    def diag_window(self):
+        # Same Tk root on purpose: a second tk.Tk() in one process hangs on macOS (found by the CI trace).
+        import shutil as _sh
+        from unittest import mock
+        from groove_gui.diag_window import DiagWindow
+        from groove_package.diag import DIAG_DIR
+        from test_diag import snap
+        home = tempfile.mkdtemp()
+        self.addCleanup(_sh.rmtree, home, True)
+        with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+            before = snap(self.sd)
+            w = DiagWindow(self.root, confirm=lambda t, m: True)
+            self.assertFalse(w.on_install().ok)
+            w.sd.set(self.sd)
+            self.assertFalse(w.on_install().ok)           # package A missing
+            w.pa.set(PA)
+            w.pb.set(PB)
+            self.assertTrue(w.on_install().ok, w.last.text())
+            self.assertTrue(w.inv.get())
+            self.assertTrue(os.path.exists(os.path.join(self.sd, DIAG_DIR, "profile.txt")))
+            self.assertTrue(w.on_status().ok)
+            self.assertTrue(w.on_uninstall().ok, w.last.text())
+            self.assertEqual(snap(self.sd), before)
+            self.assertIn("DIAGNÓSTICO", self.root.title().upper())
 
 
 if __name__ == "__main__":

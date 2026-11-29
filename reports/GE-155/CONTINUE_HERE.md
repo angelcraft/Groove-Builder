@@ -3,7 +3,7 @@
 Estado: modo diagnóstico implementado y probado en host/CI; **sin pruebas físicas, sin instalación en SD real**.
 
 - Código: `tools/groove_package/diag.py`, `fsops.py` (`mkdir_new`, `rmdir`), `cli.py` (`diag-*`), `tools/groove_gui/{controller,diag_window,app}.py`.
-- Pruebas: `tests/package/test_diag.py` (43) y `tools/groove_sd_sim.py` (escenarios `diag-*`). Ejecutar: `python3 tests/package/run_all.py` y `python3 tools/groove_sd_sim.py`.
+- Pruebas: `tests/package/test_diag.py` (42) y `tools/groove_sd_sim.py` (escenarios `diag-*`). Ejecutar: `python3 tests/package/run_all.py` y `python3 tools/groove_sd_sim.py`.
 - Procedimiento Windows con SD simulada: `reports/GE-155/WINDOWS_VALIDATION.md` §4c (JKSV primero).
 - Contrato leído (solo lectura): `reports/GE-151/DIAG_INSTALLER_CONTRACT.md` en `origin/grok/engine-b2-integration` @ `5c16651`.
 

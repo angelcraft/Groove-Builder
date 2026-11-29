@@ -18,7 +18,7 @@ subsdk ni partidas; nada del motor ni del juego va en el ejecutable. **Nada prob
 | `tools/groove_package/cli.py` | `diag-install`, `diag-status`, `diag-uninstall`, `diag-recover` (el instalador normal no llega a `groove-diag`). |
 | `tools/groove_gui/controller.py`, `diag_window.py`, `app.py` | Botón «Modo diagnóstico...» (ventana propia, con confirmación al retirar). |
 | `tools/groove_sd_sim.py` | 8 escenarios `diag-*` (+1 con la CLI congelada) sobre un `groove/` «en uso» idéntico antes/después. |
-| `tests/package/test_diag.py` | 43 pruebas: corpus 113/3, resto previo (variantes de mayúsculas, perfil ausente/incorrecto/sin LF/CRLF, archivo, enlace), cortes y errores de E/S en **cada** paso de instalar/recuperar/retirar, diario e inventario manipulados, lock (mutex+sentinela independientes del modo normal), junction (Windows), CLI, controlador, ventana, y política «sin binarios/activos en el `.exe`». |
+| `tests/package/test_diag.py` | 42 pruebas (+ ventana en `test_gui`): corpus 113/3, resto previo (variantes de mayúsculas, perfil ausente/incorrecto/sin LF/CRLF, archivo, enlace), cortes y errores de E/S en **cada** paso de instalar/recuperar/retirar, diario e inventario manipulados, lock (mutex+sentinela independientes del modo normal), junction (Windows), CLI, controlador, ventana (en `test_gui`, un único `Tk` por proceso: un segundo cuelga en macOS), y política «sin binarios/activos en el `.exe`». |
 | `reports/GE-155/WINDOWS_VALIDATION.md` | §4c: procedimiento con SD simulada (JKSV primero). |
 
 El **lock** es el mismo mecanismo (mutex OS persistente + centinela retirable; la barrera es «centinela O diario»), pero con
@@ -28,9 +28,9 @@ ni se crean/borran archivos entre sí. Abierto para GE-151 (Codex): el motor deb
 
 | Python | Pruebas | Fallos/errores | Subpruebas OK | Omitidas |
 |---|---|---|---|---|
-| 3.13.5 (sistema, sin tkinter) | 137 | 0 | 1489 | 2 (vistas GUI) |
-| 3.13.18 + Tk 9.0 (xvfb) | 137 | 0 | 1489 | 0 |
-| 3.9.25 + Tk 8.6 + jsonschema (xvfb) | 137 | 0 | 1489 | 0 |
+| 3.13.5 (sistema, sin tkinter) | 136 | 0 | 1489 | 1 (vista GUI) |
+| 3.13.18 + Tk 9.0 (xvfb) | 136 | 0 | 1489 | 0 |
+| 3.9.25 + Tk 8.6 + jsonschema (xvfb) | 136 | 0 | 1489 | 0 |
 
 SD simulada: 15/15 escenarios (7 normales + 8 `diag-*`); 17/17 con la CLI congelada.
 

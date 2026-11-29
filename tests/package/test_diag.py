@@ -14,7 +14,6 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from unittest import mock
 
 from _util import REPO, FIX, valid, make_sd, corpus, A10, A11, B10
 from test_install import third_package
@@ -791,33 +790,6 @@ class CliAndGui(Base):
         self.assertFalse(ctl.diag_install(self.tmp, os.path.join(FIX, "invalid", "traversal.groove"), None,
                                           self.inv).ok)
         self.assertEqual(snap(self.tmp), self.before)
-
-    def test_window_smoke(self):
-        try:
-            import tkinter as tk
-            root = tk.Tk()
-        except Exception as e:  # no tkinter / no display
-            self.skipTest(f"no tkinter display: {e}")
-        root.withdraw()
-        self.addCleanup(root.destroy)
-        from groove_gui.diag_window import DiagWindow
-        home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, True)
-        env = mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home})
-        env.start()
-        self.addCleanup(env.stop)
-        w = DiagWindow(root, confirm=lambda t, m: True)
-        self.assertFalse(w.on_install().ok)
-        w.sd.set(self.tmp)
-        self.assertFalse(w.on_install().ok)           # package A missing
-        w.pa.set(os.path.join(FIX, "valid", A10))
-        w.pb.set(os.path.join(FIX, "valid", B10))
-        self.assertTrue(w.on_install().ok, w.last.text())
-        self.assertTrue(w.inv.get())
-        self.assertTrue(w.on_status().ok)
-        self.assertTrue(w.on_uninstall().ok, w.last.text())
-        self.assertEqual(snap(self.tmp), self.before)
-        self.assertIn("DIAGNÓSTICO", root.title().upper())
 
 
 class NoBundledBinaries(unittest.TestCase):
