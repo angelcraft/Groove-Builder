@@ -10,7 +10,7 @@
   python tools/groove_install.py status --sd E:\\  |  recover --sd E:\\
 
 DIAGNOSTIC MODE (separate; only touches a NEW sd:/groove-diag/, never groove/; see diag.py):
-  python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\\ [--inventory-dir DIR] [--allow-package-id ID]
+  python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\\ [--inventory-dir DIR] [--allow-package-id ID  (dev only: env GROOVE_DIAG_DEV_IDS=1)]
   python tools/groove_install.py diag-status --sd E:\\ [--inventory FILE]
   python tools/groove_install.py diag-uninstall --inventory FILE --sd E:\\ [--collect-dir DIR] [--remove-collected-logs]
   python tools/groove_install.py diag-recover --sd E:\\
@@ -20,9 +20,10 @@ Run only with the SD card removed from the Switch (offline installation).
 """
 import argparse
 import json
+import os
 import sys
 
-from . import __version__, limits
+from . import __version__, limits, testkit
 from .engine import make_target
 from .errors import InstallError, PackageError
 from .installer import SD
@@ -99,7 +100,8 @@ def build_parser():
     sd(di)
     di.add_argument("--inventory-dir", help="PC folder for the hash inventory and evidence copies")
     di.add_argument("--allow-package-id", action="append", default=[],
-                    help="accept a non-synthetic package id you generated for this diagnostic")
+                    help="DEVELOPER ONLY (needs env GROOVE_DIAG_DEV_IDS=1): accept an id outside the two pinned synthetic "
+                         "kits; never use it with a distributed kit")
     ds = sub.add_parser("diag-status")
     sd(ds)
     ds.add_argument("--inventory")
@@ -119,7 +121,13 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         if args.cmd == "validate":
-            _out({"ok": True, **validate_package(read_package(args.package)).summary()}, args.json)
+            pkg = validate_package(read_package(args.package))
+            summ = pkg.summary()
+            if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified"):
+                summ["warnings"] = list(summ["warnings"]) + [
+                    "GE-151 validation kit (reuses the corpus ids, version 1.2.0): diag-install / test SD only; "
+                    "the normal install refuses it (PACKAGE_DIAG_ONLY)"]
+            _out({"ok": True, **summ}, args.json)
             return 0
         if args.cmd == "plan":
             target = None
@@ -137,6 +145,10 @@ def main(argv=None):
             from .diag import DiagSD
             dsd = DiagSD(args.sd, inventory_dir=getattr(args, "inventory_dir", None))
             if args.cmd == "diag-install":
+                if args.allow_package_id and os.environ.get("GROOVE_DIAG_DEV_IDS") != "1":
+                    raise InstallError("DIAG_PACKAGE_NOT_ALLOWED",
+                                       "--allow-package-id is a developer escape hatch: set GROOVE_DIAG_DEV_IDS=1 to "
+                                       "use it; the distributed kits are pinned by id and SHA-256")
                 res = dsd.install([read_package(x) for x in args.packages], allow_ids=args.allow_package_id)
             elif args.cmd == "diag-status":
                 res = dsd.status(args.inventory)

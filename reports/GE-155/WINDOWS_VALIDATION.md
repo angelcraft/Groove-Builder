@@ -49,7 +49,7 @@ Los tests de symlinks POSIX se saltan en Windows (normal).
 ```powershell
 py -3 tools\groove_sd_sim.py --report sim-report.json
 ```
-Crea una SD falsa en `%TEMP%` y ejecuta estos escenarios. Esperado: `ALL PASSED: 15/15 scenarios` (los 7 de abajo + 8 del modo diagnóstico, §4c; 17/17 con `--cli`).
+Crea una SD falsa en `%TEMP%` y ejecuta estos escenarios. Esperado: `ALL PASSED: 16/16 scenarios` (los 7 de abajo + 9 del modo diagnóstico, §4c; 18/18 con `--cli`).
 
 | Escenario | Qué comprueba |
 |---|---|
@@ -121,7 +121,7 @@ py -3 tools\groove_sd_sim.py --cli C:\ruta\GrooveInstall.exe
 
 Qué es: una instalación de diagnóstico **separada** que escribe únicamente en una carpeta nueva
 `groove-diag\` de la SD. **Nunca** toca `groove\` (niveles, `slots.json`, `custom-saves`, `engine.json`,
-paquetes), ni `atmosphere\`, `JKSV\` ni `switch\`. Solo instala **dos paquetes sintéticos A/B ya validados**
+paquetes), ni `atmosphere\`, `JKSV\` ni `switch\`. Solo instala **dos paquetes sintéticos A/B ya validados** de uno de los dos kits fijos (ver abajo)
 que tú le das (nada del motor, del juego ni de la consola va dentro del ejecutable; no hay `engine.json`,
 módulos, IPS ni partidas). Contenido que crea:
 
@@ -133,6 +133,34 @@ groove-diag\profile.txt         (exactamente 14 bytes: «groove-diag/1» + salto
 ```
 El **inventario con hashes SHA-256** se guarda en el PC (por defecto `%USERPROFILE%\GrooveInstaller\diag\`), **fuera**
 de la SD. Sin ese inventario no se retira nada.
+
+### Los mismos dos ids, dos contenidos distintos (no confundirlos) — ranuras por ID
+Ids A/B: `org.groovebuilder.e291e52f-…` = **ranura A**, `org.groovebuilder.2247d7d8-…` = **ranura B**. La ranura se decide **por el id**, no por el
+orden de los argumentos (`B A` e `A B` dan exactamente el mismo árbol; B solo se queda en la ranura B y la A vacía).
+| Contenido | versión | Dónde | Para qué | Control |
+|---|---|---|---|---|
+| `corpus` (Synthetic Pulse A/B) | 1.0.0 / 1.1.0 … | `tests\package\fixtures\valid\synthetic-*.groove` | SD simulada y pruebas unitarias (los pasos 1-9 de abajo); también instalable en modo normal | solo id; **la versión 1.2.0 está reservada** |
+| `v0-kit` (Custom Remix A/B, RING/KAERU) | **1.2.0** | `tests\package\fixtures\kit-v0\Custom-Remix-{A,B}.groove` (copia fijada de `tools/make_v0_custom_remixes.py` @ Codex 874f9e6) | el kit que lee el motor diagnóstico de Codex | id **y SHA-256** del paquete (`testkit.py`); no se mezcla con el corpus |
+
+SHA-256 fijados: `Custom-Remix-A.groove` `bd70212d…5ce4`, `Custom-Remix-B.groove` `fb8e72ac…adf4` (completos en `kit-v0\SHA256SUMS` y `testkit.py`).
+Mismo id con otro contenido en versión 1.2.0 → `DIAG_PACKAGE_NOT_ALLOWED` (con el hash esperado).
+**El kit v0 es SOLO para el modo diagnóstico / SD de pruebas.** Reutiliza los ids del corpus con otro contenido: en el perfil normal las
+partidas guardadas se compartirían entre niveles distintos, así que `install` y `plan` en modo normal lo rechazan (`PACKAGE_DIAG_ONLY`)
+y `validate` avisa. El kit anterior (`v0.a.4c38ff8c…`/`v0.b.3a503e65…`, 1.0.0) ya no se acepta en diag.
+**Árbol de pruebas en modo normal:** un `groove/` físico persistente con los ids antiguos (`v0.a…`/`v0.b…`) o hecho a mano **no sirve**; hay
+que volver a prepararlo con el instalador en modo normal (`install` con paquetes del corpus, o con paquetes de ids propios y distintos; el modo
+normal no tiene lista de ids), y nunca con el kit 1.2.0. Nunca copiar a mano un `groove-diag/` o `groove/`.
+No hay `allow-id` genérico en el ejecutable: `--allow-package-id` solo funciona con `GROOVE_DIAG_DEV_IDS=1` (desarrollo). Ejemplo con el kit
+(también en la GUI, mismos dos archivos):
+```powershell
+py -3 tools\groove_install.py diag-install tests\package\fixtures\kit-v0\Custom-Remix-A.groove tests\package\fixtures\kit-v0\Custom-Remix-B.groove --sd C:\sim-sd
+```
+El árbol resultante es idéntico byte a byte al `loader-fixture` de Codex (manifiestos y líneas de tiempo); `slots.json` solo difiere en
+`generation` (el instalador suma 1 por cambio efectivo: 2, decisión A de GE-154; el motor acepta cualquier valor).
+Lo que el motor lee de `groove-diag`: `profile.txt`, `slots.json`, `levels/<id>/manifest.json` y `timeline.gtf|gtl`; **bloquea** la carga con
+`.installer/lock` o `.installer/journal.json`; **ignora** `.installer.mutex`, y crea y usa `log/` y `save/` (para el instalador son
+artefactos del motor: se copian al PC y se conservan al retirar, no son «archivos ajenos»). Instalación en SD **simulada** nada más.
+**Antes de cualquier prueba física, copia la SD con JKSV (saves) y haz una copia completa de la tarjeta.**
 
 ### Pasos (CLI; la GUI hace lo mismo con el botón «Modo diagnóstico...»)
 Con una SD simulada creada con `--make-only` (y, para el paso 6, el juego de niveles normal instalado):
@@ -168,11 +196,11 @@ dir /s /b C:\sim-sd > antes.txt
 
 ### Automático
 ```powershell
-py -3 tools\groove_sd_sim.py --report sim-report.json          # 15/15 (incluye 8 escenarios diag-*)
-py -3 tools\groove_sd_sim.py --cli build-out\GrooveInstall.exe  # 17/17: además diag con el .exe congelado
+py -3 tools\groove_sd_sim.py --report sim-report.json          # 16/16 (incluye 9 escenarios diag-*)
+py -3 tools\groove_sd_sim.py --cli build-out\GrooveInstall.exe  # 18/18: además diag con el .exe congelado
 py -3 -m unittest discover -s tests\package -p "test_diag.py"
 ```
-Escenarios `diag-*`: ciclo completo con `groove\` «en uso» idéntico (archivos **y** carpetas) antes/después, perfil
+Escenarios `diag-*` (incl. `diag-kit-v0-pinned-and-engine-artifacts`): ciclo completo con `groove\` «en uso» idéntico (archivos **y** carpetas) antes/después, perfil
 ausente/incorrecto, resto previo copiado y listado sin borrar, corte de luz y error de E/S en **cada paso** de la
 instalación y de la retirada (`recover` termina siempre en «antes» o «después»), discrepancias (archivo modificado
 o ajeno → no se borra nada), contención del mutex (`LOCKED`) con el modo normal independiente.

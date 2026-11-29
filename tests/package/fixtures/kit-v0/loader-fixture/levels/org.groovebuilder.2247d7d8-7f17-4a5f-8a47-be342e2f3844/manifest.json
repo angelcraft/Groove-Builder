@@ -1,0 +1,1 @@
+{"adapter":"multi","engine_contract":1,"engine_min":"0.6.0","format":"groove-package/1","id":"org.groovebuilder.2247d7d8-7f17-4a5f-8a47-be342e2f3844","profile":"runtime","required_capabilities":["timeline.gtf"],"results":"custom","timeline":{"format":"gtf","path":"timeline.gtf"},"title":"Custom Remix B (synthetic)","version":"1.2.0"}

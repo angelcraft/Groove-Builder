@@ -10,6 +10,11 @@ Estado: modo diagnóstico implementado y probado en host/CI; **sin pruebas físi
 Inventario efectivo que produce el instalador (formato `groove-diag-inventory/1`, en el PC): lista ordenada de `{path,size,sha256}`
 de `slots.json`, `levels/<id>/{manifest.json,timeline.*}` y `profile.txt` (último), más `infra: [".installer.mutex"]`.
 
+Ronda 5 (GE-154 7260260959 + auditoría 4e50fdd): `testkit.py` = ids A/B (ranura por ID, no por orden), contenido `corpus` vs kit físico
+GE-151 1.2.0 (mismos ids; fijado por SHA-256 en `tests/package/fixtures/kit-v0/`); el kit es solo diag (`PACKAGE_DIAG_ONLY` en modo normal);
+sin allow-id genérico; `log/` y `save/` son artefactos del motor; reflejo `engine_loader_problems` + oráculo nativo
+`tests/package/test_engine_native.py` (`GROOVE_ENGINE_SRC=<checkout>`). Detalle: `FORMAT_QUESTIONS.md`.
+
 Pendiente / abierto (no hacer sin autorización del dueño):
 1. GE-151 (PR #9): confirmar que el motor ignora `groove-diag/.installer.mutex` y los directorios `.installer/`, `log/`, `save/`.
 2. Windows real: junctions, uso interactivo de la GUI, FAT32/exFAT (el CI de Windows cubre unitarias, SD simulada y la CLI congelada).

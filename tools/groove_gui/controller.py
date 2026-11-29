@@ -50,7 +50,13 @@ HINTS = {
                         "con una lista de hashes. Decide tú qué hacer con ella y vuelve a intentarlo.",
     "DIAG_DISCREPANCY": "Hay archivos que no coinciden con el inventario (cambiados o desconocidos). No se ha quitado "
                         "nada; revisa la lista.",
-    "DIAG_PACKAGE_NOT_ALLOWED": "Solo se aceptan los paquetes sintéticos de prueba A/B en el modo diagnóstico.",
+    "DIAG_PACKAGE_NOT_ALLOWED": "Solo se aceptan los paquetes sintéticos A/B (no mezclar el corpus con el kit de validación) y, "
+                               "para el kit v0 (versión 1.2.0), exactamente los archivos fijados por SHA-256.",
+    "PACKAGE_DIAG_ONLY": "Este es el kit sintético de validación de GE-151: reutiliza los ids del corpus con contenido distinto, "
+                         "así que en modo normal compartiría partidas guardadas con otros niveles. Solo para el modo "
+                         "diagnóstico o una SD de pruebas.",
+    "DIAG_ENGINE_CONTRACT": "El cargador del motor rechazaría este paquete (manifiesto o línea de tiempo fuera de lo que "
+                            "acepta). No se ha escrito nada en la SD.",
     "DIAG_PACKAGES": "El modo diagnóstico necesita 1 o 2 paquetes distintos (casillas A y B).",
     "DIAG_INVENTORY_MISSING": "No se encuentra el archivo de inventario. Sin él no se puede retirar nada con seguridad.",
     "DIAG_INVENTORY_INVALID": "El inventario está dañado o no es válido; no se toca la SD.",

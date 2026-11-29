@@ -32,7 +32,7 @@ Es **conformidad provisional para integrar en V0, no congelación final**.
 | Punto pedido | Implementación | Pruebas |
 |---|---|---|
 | Modo explícito CLI/GUI, raíz nueva `groove-diag` exclusiva; nunca reutilizar/borrar existente ni redirigir el modo normal | `diag.py`; `diag-*` en CLI y «Modo diagnóstico...» en la GUI; el modo normal no conoce `groove-diag` | `InstallLayout`, `CliAndGui.test_normal_commands_never_touch_groove_diag`, sim `diag-lifecycle` |
-| Solo paquetes A/B sintéticos validados (corpus 3/113) + registro compatible | ids sintéticos fijos (otro id exige `--allow-package-id`), máx. 2, sin duplicados; `slots.json` `groove-slots/1` revalidado | `PackageGates` (113 inválidos rechazados sin tocar la SD) |
+| Solo paquetes A/B sintéticos validados (corpus 3/113) + registro compatible | ids A/B fijos con ranura por id; contenido corpus o kit 1.2.0 fijado por SHA-256 (ver «IDs A/B, ranuras…» más abajo); máx. 2, sin duplicados, sin mezclar; `--allow-package-id` solo con `GROOVE_DIAG_DEV_IDS=1`; `slots.json` `groove-slots/1` revalidado | `PackageGates` (113 inválidos rechazados sin tocar la SD) |
 | Mutex/journal locales | `groove-diag/.installer.mutex` + `.installer/lock` (centinela) + `journal.json`; barrera «centinela O diario»; independiente del modo normal | `Locking`, sim `diag-lock-contention` |
 | `profile.txt` exactamente 14 bytes `groove-diag/1`+LF, publicado último tras validar archivos/hashes | `_verify_layout` antes y después; reemplazo atómico como último archivo | `InstallLayout.test_exact_files_profile_last_and_isolation` |
 | Sin `engine.json`, módulos, IPS ni saves | no se escribe ninguno; el `.spec` solo empaqueta 2 JSON vendor | `NoBundledBinaries` |
@@ -45,6 +45,29 @@ Es **conformidad provisional para integrar en V0, no congelación final**.
 Decisiones propias a confirmar con GE-154/Codex: (1) la retirada **conserva** los logs del motor (`groove-diag/log/`) tras copiarlos al PC salvo
 `--remove-collected-logs`; (2) `groove-diag/.installer.mutex` (vacío) es infraestructura que el motor debe ignorar, como en modo normal;
 (3) el inventario es el único registro de qué es «nuestro»: sin él no se retira nada; (4) un `save/` vacío creado por el motor se quita solo si está vacío.
+
+## IDs A/B, ranuras y compatibilidad con el motor (GE-154 7260260959 / PR #9 / auditoría 4e50fdd) — verificado contra el cargador nativo
+Motor leído (solo lectura): `origin/grok/engine-b2-integration` @ `4e50fdd` (kit 1.2.0 desde `874f9e6`; `engine/src/v0_loader.cpp`, `sd_profile.hpp`,
+`main.cpp`, `tools/make_v0_custom_remixes.py`, `tools/stage_v0_diag_test.py`). El cargador nativo se compila en `tests/package/test_engine_native.py`
+(con `GROOVE_ENGINE_SRC`; en CI sobre un commit fijado) y lee los árboles que escribe el instalador.
+
+| Aspecto | Motor (Codex) | Instalador (nosotros) | Veredicto |
+|---|---|---|---|
+| Ids A/B | kit 1.2.0 con `e291e52f…` (A) / `2247d7d8…` (B) | los mismos (`testkit.SLOT_IDS`) | compatibles |
+| Ranura | índice 0/1 del registro, `[0,9,i]` | **por id** (A=e291e52f, B=2247d7d8), no por orden de argumentos; B solo → ranura B | corregido en esta ronda (antes `B A` intercambiaba ranuras en silencio) |
+| Contenido | corpus 1.0.0/1.1.0 ≠ kit 1.2.0 (mismos ids) | kit fijado por SHA-256 (`bd70212d…`/`fb8e72ac…`), 1.2.0 reservado; no se mezcla con el corpus | compatible |
+| Kit en modo normal | — | `install`/`plan` lo rechazan (`PACKAGE_DIAG_ONLY`): saves compartidos entre niveles distintos | corregido |
+| Raíz y perfil | `ht3sd:/groove-diag`, `profile.txt` exacto 14 bytes | idéntico, publicado el último | idéntico |
+| `manifest.json`, `timeline.gtf` | manifiesto de 11 claves exactas; `results:"custom"`, `adapter:"multi"`, … | bytes idénticos a `loader-fixture`; reflejo `engine_loader_problems` rechaza antes de escribir (`DIAG_ENGINE_CONTRACT`) | idéntico |
+| `slots.json` | `groove-slots/1`, capacidad ≥ 2, `generation` libre | mismo registro; `generation` 2 frente a 0 del fixture artesanal | única diferencia; usar el árbol instalado real |
+| Barrera | `.installer/lock` o `.installer/journal.json` ⇒ no carga | centinela + journal | idéntico (test nativo) |
+| `.installer.mutex` | ignorado | permanente | idéntico |
+| `log/`, `save/` | los crea el motor | artefactos del motor: se copian al PC y se conservan | corregido |
+| Árbol parcial | — | el cargador nunca acepta un árbol parcial (corte en cada paso + `recover`) | cerrado |
+| IDs sintaxis | `validId` | `valid_id_syntax` | paridad comprobada |
+Abiertos para Codex/PR #9: `GROOVE_ROMFS_ROOT` del perfil diagnóstico apunta a `groove-diag/romfs`, que el instalador **no** crea;
+`tools/stage_v0_diag_test.py` fija `PIN` en un commit anterior del instalador (debe apuntar al commit que contenga estos cambios); un árbol físico
+persistente de modo normal con los ids antiguos debe regenerarse con el instalador; `profile.txt` no autentica.
 
 ## Abiertos (requieren GE-154 / otros dueños; no decididos aquí)
 1. ~~Capacidades desconocidas~~ — resuelto (ver arriba).

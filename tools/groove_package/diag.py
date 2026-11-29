@@ -7,7 +7,7 @@ points here. No `engine.json`, no engine module, no subsdk/IPS, no saves, no gam
 
 Layout created (and nothing else):
     groove-diag/levels/<id>/{manifest.json, timeline.gtf|gtl}   <= user-provided .groove packages, validated
-    groove-diag/slots.json                                       <= groove-slots/1, A then B
+    groove-diag/slots.json                                       <= groove-slots/1; slot A = e291e52f, slot B = 2247d7d8 (BY ID)
     groove-diag/profile.txt                                      <= exactly b"groove-diag/1\\n" (14 bytes), LAST
     groove-diag/.installer.mutex                                 <= permanent OS mutex (same design as normal mode)
     groove-diag/.installer/{lock,journal.json}                   <= gate sentinel + journal, removed when done
@@ -17,7 +17,9 @@ Rules (GE-154):
   * the root must NOT exist (case-insensitively, also as file/link/junction). If something is there it is COPIED to
     the PC, listed with SHA-256, and the installer STOPS having deleted nothing (DIAG_ROOT_EXISTS).
   * packages must pass the same strict validation as normal mode (the 3 valid / 113 invalid corpus) and be
-    compatible with the registry (A/B, groove-slots/1). By default only the repo's synthetic ids A/B are accepted;
+    compatible with the registry (A/B, groove-slots/1). By default only the repo's synthetic ids A/B are accepted and
+    they are placed in their slot BY ID, whatever order they were passed in (see testkit.py: corpus fixtures vs the
+    pinned GE-151 kit, version 1.2.0, never mixed);
     anything else needs an explicit allow-id. At most 2 packages. No engine.json is read or emitted: a fixed
     diagnostic target (no production marker) is used for the compatibility check.
   * inventory (relative path, size, SHA-256) is written OUTSIDE the SD copy, on the PC, BEFORE the first SD write.
@@ -41,6 +43,7 @@ import time
 
 from . import __version__, jsonstrict
 from . import slots as slotreg
+from . import testkit
 from .engine import BASE_CAPS, check_compat, make_target
 from .errors import InstallError
 from .fsops import FS
@@ -55,8 +58,9 @@ STATE_DIR = ".installer"
 MUTEX_NAME = ".installer.mutex"
 JOURNAL_FORMAT = "groove-diag-journal/1"
 INVENTORY_FORMAT = "groove-diag-inventory/1"
-SYNTH_IDS = frozenset({"org.groovebuilder.e291e52f-c146-41b0-823e-40b9fccb1338",
-                       "org.groovebuilder.2247d7d8-7f17-4a5f-8a47-be342e2f3844"})
+# The two synthetic A/B ids and the two contents allowed to carry them ("corpus" fixtures vs the pinned GE-151 "v0-kit",
+# version 1.2.0) live in testkit.py. Slots are assigned BY ID (e291e52f = A, 2247d7d8 = B), never by argument order.
+SYNTH_IDS = frozenset(testkit.SLOT_IDS)
 DIAG_BUILD_ID = "03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8"
 DIAG_CAPS = list(BASE_CAPS) + ["timeline.gtf", "timeline.gtl"]
 MAX_PACKAGES = 2
@@ -137,9 +141,131 @@ def validate_entries(entries, what):
 class Plan:
     def __init__(self, packages, files):
         self.packages, self.files = packages, files   # files: {relpath: bytes}, profile LAST
+        reg = slotreg.parse(files["slots.json"])
+        self.slots = {x["id"]: "AB"[x["index"]] for x in reg["slots"] if x["id"]}   # decided by ID, see testkit
 
     def entries(self):
         return [{"path": p, "size": len(b), "sha256": _sha(b)} for p, b in self.files.items()]
+
+
+def _check_kits(pkgs):
+    """Content gates for the A/B ids: version 1.2.0 only as the pinned kit bytes; corpus and kit never mixed; an A/B
+    package never installs together with an outside (developer-allowed) package."""
+    kinds = [testkit.classify(p) for p in pkgs]
+    for p, k in zip(pkgs, kinds):
+        if k == "v0-kit-modified":
+            want = testkit.KIT_SHA256[testkit.slot_index(p.id)]
+            raise DiagError("DIAG_PACKAGE_NOT_ALLOWED",
+                            f"{p.id}: version {testkit.KIT_VERSION} is reserved for the pinned test kit "
+                            f"(expected package SHA-256 {want}, got {p.sha256})",
+                            {"expected_sha256": want, "actual_sha256": p.sha256})
+    named = {k for k in kinds if k}
+    if len(named) > 1 or (named and None in kinds):
+        raise DiagError("DIAG_PACKAGE_NOT_ALLOWED", "packages from different synthetic kits (or a kit package plus "
+                        "an outside package) cannot be installed together; use the corpus pair or the v0 kit pair")
+
+
+def canonical_order(pkgs):
+    """A (e291e52f) first, then B (2247d7d8), independent of the order the caller passed; outside ids keep their order."""
+    return sorted(pkgs, key=lambda p: (0, testkit.slot_index(p.id)) if p.id in testkit.SLOT_IDS else (1, 0))
+
+
+_ENGINE_KEYS = {"format", "profile", "id", "version", "title", "engine_min", "engine_contract", "adapter",
+                "timeline", "required_capabilities", "results"}
+
+
+def _engine_words(line, gtf):
+    """First three words of a timeline line, split like v0_loader.cpp (comments: '#', and '//' for gtf)."""
+    def stop(i):
+        return line[i:i + 1] == b"#" or (gtf and line[i:i + 2] == b"//")
+    i, n, words = 0, len(line), []
+    while i < n and line[i] in b" \t\r":
+        i += 1
+    while i < n and not stop(i) and len(words) < 3:
+        j = i
+        while j < n and not stop(j) and line[j] not in b" \t\r":
+            j += 1
+        if j - i > 255:
+            return None
+        words.append(line[i:j])
+        i = j
+        while i < n and line[i] in b" \t\r":
+            i += 1
+    return words
+
+
+def engine_loader_problems(files):
+    """Mirror of what Codex's native loader (engine/src/v0_loader.cpp @ grok/engine-b2-integration) accepts from
+    groove-diag: exact manifest keys/values, registry reference, timeline directive counts and sizes. A package our
+    validator accepts but the loader would refuse must not be installed. (The native build is the oracle in
+    tests/package/test_engine_native.py when an engine checkout is available.)"""
+    problems = []
+    try:
+        reg = slotreg.parse(files["slots.json"])
+    except InstallError as e:
+        return [f"slots.json: {e.message}"]
+    ids = [s["id"] for s in reg["slots"] if s["id"]]
+    for pid in ids:
+        mraw, name = files.get(f"levels/{pid}/manifest.json"), None
+        if mraw is None:
+            problems.append(f"{pid}: no manifest.json")
+            continue
+        if len(mraw) > 16384:
+            problems.append(f"{pid}: manifest > 16384 bytes")
+        try:
+            m = load_json_strict(mraw)
+        except Exception as e:                                     # noqa: BLE001 - reported, never raised here
+            problems.append(f"{pid}: manifest unreadable ({e})")
+            continue
+        if not isinstance(m, dict) or set(m) != _ENGINE_KEYS:
+            problems.append(f"{pid}: manifest keys differ from the 11 the engine requires")
+            continue
+        tl = m["timeline"]
+        fmt = tl.get("format") if isinstance(tl, dict) else None
+        want = {"format": "groove-package/1", "profile": "runtime", "engine_contract": 1, "adapter": "multi",
+                "results": "custom", "id": pid}
+        for k, v in want.items():
+            if m[k] != v or type(m[k]) is not type(v):
+                problems.append(f"{pid}: {k} must be {v!r}")
+        if fmt not in ("gtf", "gtl") or not isinstance(tl, dict) or set(tl) != {"format", "path"} \
+                or tl["path"] != f"timeline.{fmt}":
+            problems.append(f"{pid}: timeline must be {{format: gtf|gtl, path: timeline.<format>}}")
+            continue
+        if m["required_capabilities"] != [f"timeline.{fmt}"]:
+            problems.append(f"{pid}: required_capabilities must be exactly [timeline.{fmt}]")
+        em = m["engine_min"]
+        mm = re.fullmatch(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})", em) \
+            if isinstance(em, str) else None
+        if not mm or int(mm.group(1)) != 0 or not (int(mm.group(2)) < 6 or (int(mm.group(2)) == 6 and int(mm.group(3)) == 0)):
+            problems.append(f"{pid}: engine_min must be <= 0.6.0")
+        t = m["title"]
+        if not isinstance(t, str) or not t.strip(" ") or len(t.encode("utf-8")) > 95 or \
+                any(ord(c) < 32 or ord(c) == 127 or 0x80 <= ord(c) <= 0x9F for c in t):
+            problems.append(f"{pid}: title is blank, too long or has control characters")
+        traw = files.get(f"levels/{pid}/timeline.{fmt}")
+        if traw is None or not 0 < len(traw) <= 61440:
+            problems.append(f"{pid}: timeline missing or larger than 61440 bytes")
+            continue
+        start = results = 0
+        for line in traw.split(b"\n"):
+            words = _engine_words(line, fmt == "gtf")
+            if words is None:
+                problems.append(f"{pid}: a timeline word is longer than 255 bytes")
+                break
+            if not words:
+                continue
+            w0 = words[0].lower()
+            if w0 in (b"match", b"force", b"disable"):
+                problems.append(f"{pid}: timeline uses the legacy directive {w0.decode()}")
+            if w0 == b"start":
+                start += 1
+            if w0 == b"results":
+                results += 1
+                if len(words) != 2 or words[1] != b"exit":
+                    problems.append(f"{pid}: only 'results exit' is accepted")
+        if start != 1 or results != 1:
+            problems.append(f"{pid}: timeline needs exactly one start and one results exit")
+    return problems
 
 
 def build_plan(package_bytes, allow_ids=()):
@@ -156,17 +282,24 @@ def build_plan(package_bytes, allow_ids=()):
             raise DiagError("DIAG_PACKAGE_NOT_ALLOWED",
                             f"{p.id} is not one of the synthetic A/B test packages; pass an explicit allow-id "
                             "only for a package you generated yourself for this diagnostic")
+    _check_kits(pkgs)
+    pkgs = canonical_order(pkgs)
     tgt = make_target("0.6.0", 1, DIAG_BUILD_ID, DIAG_CAPS, "diagnostic profile groove-diag/1 (no production marker)")
     reg = slotreg.default_registry()
     for p in pkgs:
         check_compat(p, tgt)
     for idx, p in enumerate(pkgs):
-        reg = slotreg.with_assignment(reg, idx, p.id)
+        slot = testkit.slot_index(p.id)
+        reg = slotreg.with_assignment(reg, idx if slot is None else slot, p.id)   # by ID: B alone stays in slot B
     files = {}
     for p in sorted(pkgs, key=lambda x: x.id):
         for name, body in sorted(p.files.items()):
             files[f"levels/{p.id}/{name}"] = body
     files["slots.json"] = slotreg.dumps(reg)
+    problems = engine_loader_problems(files)
+    if problems:
+        raise DiagError("DIAG_ENGINE_CONTRACT", "the engine's loader would refuse this package: " + "; ".join(problems),
+                        {"problems": problems})
     files["profile.txt"] = PROFILE_BYTES
     return Plan(pkgs, files)
 
@@ -583,7 +716,7 @@ class DiagSD:
         set_inventory_state(inv_path, "installed")             # informational; removal never depends on it
         return {"action": "diag-install", "install_id": install_id, "root": self.root, "inventory": inv_path,
                 "profile": "groove-diag/1", "files": entries, "packages": [
-                    {"id": p.id, "version": p.version, "slot": "AB"[i]} for i, p in enumerate(plan.packages)],
+                    {"id": p.id, "version": p.version, "slot": plan.slots[p.id]} for p in plan.packages],
                 "cleanup_pending": pending}
 
     def _put(self, rel, data, install_id):
@@ -697,10 +830,12 @@ class DiagSD:
                         res["journal"] = True
                     else:
                         res["extras"].append(rel)
-                elif rel == "log" or rel.startswith("log/"):
+                elif rel.startswith(("log/", "save/")):
+                    # engine-created artifacts (the diagnostic engine mkdirs log/ and save/ and writes there):
+                    # copied to the PC and kept, never reported as foreign and never deleted without the flag
                     if n in files:
                         res["logs"].append(rel)
-                elif rel == "save" and n in dirs:
+                elif rel in ("log", "save") and n in dirs:
                     pass
                 elif install_id and rel.endswith(".tmp-" + install_id):
                     pass

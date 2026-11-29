@@ -14,10 +14,11 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 from _util import REPO, FIX, valid, make_sd, corpus, A10, A11, B10
 from test_install import third_package
-from groove_package import cli, diag
+from groove_package import cli, diag, testkit
 from groove_package.diag import DiagSD, DiagError, PROFILE_BYTES, DIAG_DIR
 from groove_package.errors import InstallError, PackageError
 from groove_package.fsops import FS, SimulatedCrash
@@ -173,11 +174,19 @@ class InstallLayout(Base):
         self.assertEqual(set(os.listdir(tmp)), {"switch", DIAG_DIR})
 
     def test_single_package_and_order(self):
+        """Slots are decided by ID (e291e52f = A, 2247d7d8 = B), never by the order the packages were passed."""
         r = self.install(B10)
-        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(ID_B, "A")])
+        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(ID_B, "B")])     # B alone stays in slot B
+        with open(os.path.join(self.tmp, DIAG_DIR, "slots.json"), "rb") as f:
+            reg = json.loads(f.read())
+        self.assertEqual([s["id"] for s in reg["slots"]], [None, ID_B])
         self.d.uninstall(r["inventory"])
         r = self.install(B10, A10)
-        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(ID_B, "A"), (ID_A, "B")])
+        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(ID_A, "A"), (ID_B, "B")])
+        t_ba = diag_tree(self.tmp)
+        self.d.uninstall(r["inventory"])
+        self.install(A10, B10)
+        self.assertEqual(diag_tree(self.tmp), t_ba)          # same files, same bytes in either order
 
     def test_same_content_each_time(self):
         r1 = self.install()
@@ -401,7 +410,7 @@ class Uninstall(Base):
             f.write(data)
 
     def test_unknown_files_stop_everything(self):
-        for rel in ("extra.txt", f"levels/{ID_A}/notes.txt", "levels/other/x", "save/x.json"):
+        for rel in ("extra.txt", f"levels/{ID_A}/notes.txt", "levels/other/x", "stages/ht3/ht3.log"):
             with self.subTest(rel):
                 self.setUp()
                 base = os.path.join(self.tmp, DIAG_DIR)
@@ -794,6 +803,202 @@ class CliAndGui(Base):
         self.assertFalse(ctl.diag_install(self.tmp, os.path.join(FIX, "invalid", "traversal.groove"), None,
                                           self.inv).ok)
         self.assertEqual(snap(self.tmp), self.before)
+
+
+# ===================================================================== v0 kit (GE-154 7260260959)
+KIT = os.path.join(FIX, "kit-v0")
+KIT_A, KIT_B = (os.path.join(KIT, f"Custom-Remix-{x}.groove") for x in "AB")
+KID_A, KID_B = ID_A, ID_B        # GE-151's kit (1.2.0) reuses the corpus ids with different content
+
+
+def kit(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+class V0Kit(Base):
+    def test_pins_match_the_fixture_files_and_codex_sums(self):
+        sums = {}
+        with open(os.path.join(KIT, "SHA256SUMS")) as f:
+            for line in f:
+                h, n = line.strip().split("  ", 1)
+                sums[n] = h
+        self.assertEqual(testkit.KIT_SHA256, (sums["Custom-Remix-A.groove"], sums["Custom-Remix-B.groove"]))
+        self.assertEqual(testkit.SLOT_IDS, (KID_A, KID_B))
+        self.assertEqual(testkit.KIT_SHA256, ("bd70212d84c5c442d06ce0d3df6ff3f039057cf15cad4016ff35419130985ce4",
+                                              "fb8e72aced4ef7065d3f1f46597ec00a25604f692cfb833efb3fc2413a70adf4"))
+        for n, h in sums.items():
+            with self.subTest(n):
+                with open(os.path.join(KIT, *n.split("/")), "rb") as f:
+                    self.assertEqual(hashlib.sha256(f.read()).hexdigest(), h)
+        from groove_package.validator import validate_package
+        self.assertEqual([testkit.classify(validate_package(kit(x))) for x in (KIT_A, KIT_B)], ["v0-kit"] * 2)
+        self.assertEqual([testkit.classify(validate_package(valid(x))) for x in (A10, B10)], ["corpus"] * 2)
+        self.assertEqual(validate_package(kit(KIT_A)).version, testkit.KIT_VERSION)
+
+    def test_installed_tree_equals_the_engine_kit_layout(self):
+        r = self.d.install([kit(KIT_A), kit(KIT_B)])
+        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(KID_A, "A"), (KID_B, "B")])
+        want = {}
+        base = os.path.join(KIT, "loader-fixture")
+        for d, _, files in os.walk(base):
+            for n in files:
+                p = os.path.join(d, n)
+                with open(p, "rb") as f:
+                    want[os.path.relpath(p, base).replace(os.sep, "/")] = f.read()
+        root = os.path.join(self.tmp, DIAG_DIR)
+        for rel, data in want.items():
+            if rel == "slots.json":
+                continue
+            with self.subTest(rel):
+                with open(os.path.join(root, *rel.split("/")), "rb") as f:
+                    self.assertEqual(f.read(), data)       # byte-identical level files
+        # slots.json: same registry; the installer bumps `generation` once per effective change (GE-154 decision A)
+        with open(os.path.join(root, "slots.json"), "rb") as f:
+            ours = json.loads(f.read())
+        theirs = json.loads(want["slots.json"])
+        self.assertEqual(dict(ours, generation=0), theirs)
+        self.assertEqual(ours["generation"], 2)
+        self.assertEqual({k for k in diag_tree(self.tmp) if "/" in k and k.count("/") == 1},
+                         {f"{DIAG_DIR}/{n}" for n in ("slots.json", "profile.txt", ".installer.mutex", "levels")})
+        self.assertOutsideUntouched()
+
+    def test_only_the_exact_pinned_bytes_and_slots_by_id(self):
+        a, b = kit(KIT_A), kit(KIT_B)
+        r = self.d.install([b, a])                                  # any order: slots come from the ids
+        self.assertEqual([(p["id"], p["slot"]) for p in r["packages"]], [(KID_A, "A"), (KID_B, "B")])
+        t_ba = diag_tree(self.tmp)
+        self.d.uninstall(r["inventory"])
+        r = self.d.install([a, b])
+        self.assertEqual(r["packages"][0]["slot"], "A")
+        self.assertEqual(diag_tree(self.tmp), t_ba)
+        self.d.uninstall(r["inventory"])
+        r = self.d.install([b])
+        self.assertEqual(r["packages"][0]["slot"], "B")        # B alone stays slot B
+        self.d.uninstall(r["inventory"])
+        # same id and reserved version 1.2.0, different bytes (repacked title) -> refused with the expected hash
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(a)) as zi, zipfile.ZipFile(buf, "w") as zo:
+            for n in zi.namelist():
+                data = zi.read(n)
+                if n == "manifest.json":
+                    data = data.replace(b"Custom Remix A", b"Custom Remix Z")
+                info = zipfile.ZipInfo(n, (1980, 1, 1, 0, 0, 0))
+                info.create_system, info.external_attr, info.extract_version = 3, 0o100644 << 16, 20
+                zo.writestr(info, data)
+        with self.assertRaises(DiagError) as cm:
+            self.d.install([buf.getvalue()])
+        self.assertEqual(cm.exception.code, "DIAG_PACKAGE_NOT_ALLOWED")
+        self.assertEqual(cm.exception.details["expected_sha256"], testkit.KIT_SHA256[0])
+        self.assertEqual(snap(self.tmp), self.before)
+
+    def test_the_kit_is_diagnostic_only_never_the_normal_profile(self):
+        """Same ids as the corpus, different content: normal mode would share saves between different charts."""
+        for name in (KIT_A, KIT_B):
+            data = kit(name)
+            for what, call in (("install", lambda d=data: SD(self.tmp).install(d)),
+                               ("plan", lambda d=data: SD(self.tmp).plan(d))):
+                with self.subTest(f"{os.path.basename(name)} {what}"):
+                    with self.assertRaises(InstallError) as cm:
+                        call()
+                    self.assertEqual(cm.exception.code, "PACKAGE_DIAG_ONLY")
+        self.assertEqual(snap(self.tmp), self.before)
+        SD(self.tmp).install(valid(A10))                           # the corpus fixtures still install normally
+        self.assertTrue(os.path.isdir(os.path.join(self.tmp, "groove")))
+
+    def test_validate_cli_warns_about_the_kit(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli.main(["--json", "validate", KIT_A])
+        self.assertEqual(rc, 0)
+        self.assertTrue(any("diag-install" in w for w in json.loads(buf.getvalue())["warnings"]))
+
+    def d_inv(self):
+        return sorted(os.path.join(self.inv, n) for n in os.listdir(self.inv) if n.endswith(".inventory.json"))[-1]
+
+    def test_kits_never_mix(self):
+        for pk in ([kit(KIT_A), valid(B10)], [valid(B10), kit(KIT_A)], [valid(A10), kit(KIT_B)],
+                   [kit(KIT_A), third_package()]):
+            with self.assertRaises(DiagError) as cm:
+                self.d.install(pk, allow_ids=[ID_C])
+            self.assertEqual(cm.exception.code, "DIAG_PACKAGE_NOT_ALLOWED")
+        self.assertEqual(snap(self.tmp), self.before)
+
+    def test_allow_id_is_a_developer_switch_in_the_cli(self):
+        buf = io.StringIO()
+        c = os.path.join(FIX, "valid", A10)
+        args = ["--json", "diag-install", c, "--sd", self.tmp, "--inventory-dir", self.inv,
+                "--allow-package-id", ID_A]
+        with mock.patch.dict(os.environ, {"GROOVE_DIAG_DEV_IDS": ""}):
+            with contextlib.redirect_stdout(buf):
+                rc = cli.main(args)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(json.loads(buf.getvalue())["code"], "DIAG_PACKAGE_NOT_ALLOWED")
+        self.assertEqual(snap(self.tmp), self.before)
+
+    def test_engine_artifacts_are_collected_and_kept_not_foreign(self):
+        """The diagnostic engine mkdirs groove-diag/log and /save and writes there: never a discrepancy."""
+        r = self.d.install([kit(KIT_A), kit(KIT_B)])
+        root = os.path.join(self.tmp, DIAG_DIR)
+        put(os.path.join(root, "log", "ht3.log"), b"engine log\n")
+        put(os.path.join(root, "save", "ht3.json"), b"{}")
+        st = self.d.status(r["inventory"])
+        self.assertEqual(st["problems"], [])
+        u = self.d.uninstall(r["inventory"])
+        self.assertEqual(sorted(u["kept"]), ["log/ht3.log", "save/ht3.json"])
+        self.assertEqual(set(diag_tree(self.tmp)), {DIAG_DIR, f"{DIAG_DIR}/log", f"{DIAG_DIR}/log/ht3.log",
+                                                    f"{DIAG_DIR}/save", f"{DIAG_DIR}/save/ht3.json"})
+        for rel in ("log/ht3.log", "save/ht3.json"):
+            with open(os.path.join(u["collected_logs"]["dir"], *rel.split("/")), "rb") as f:
+                self.assertTrue(f.read())
+        self.assertOutsideUntouched()
+
+
+class EngineLoaderMirror(Base):
+    """diag.engine_loader_problems mirrors engine/src/v0_loader.cpp (the native oracle is test_engine_native.py)."""
+
+    def files(self):
+        return dict(diag.build_plan([kit(KIT_A), kit(KIT_B)]).files)
+
+    def test_installed_kit_and_fixtures_pass(self):
+        self.assertEqual(diag.engine_loader_problems(self.files()), [])
+        self.assertEqual(diag.engine_loader_problems(diag.build_plan(self.pk()).files), [])
+
+    def test_mutations_the_engine_refuses(self):
+        base = self.files()
+        mp = f"levels/{KID_A}/manifest.json"
+        tp = f"levels/{KID_A}/timeline.gtf"
+        m = json.loads(base[mp])
+
+        def with_manifest(**over):
+            d = dict(base)
+            mm = dict(m, **over)
+            d[mp] = json.dumps(mm).encode()
+            return d
+        cases = {
+            "extra manifest key": with_manifest(extra=1),
+            "results not custom": with_manifest(results="native"),
+            "two capabilities": with_manifest(required_capabilities=["timeline.gtf", "adapter.multi"]),
+            "wrong adapter": with_manifest(adapter="hoop"),
+            "engine_min too new": with_manifest(engine_min="0.6.1"),
+            "blank title": with_manifest(title="   "),
+            "control char in title": with_manifest(title="a\u0007b"),
+            "timeline path": with_manifest(timeline={"format": "gtf", "path": "t.gtf"}),
+        }
+        for name, files in cases.items():
+            with self.subTest(name):
+                self.assertTrue(diag.engine_loader_problems(files), name)
+        for name, text in (("two starts", b"start 0\nstart 1\nresults exit\n"), ("no results", b"start 0\n"),
+                           ("results other", b"start 0\nresults native\n"), ("legacy force", b"start 0\nresults exit\nforce x\n"),
+                           ("oversize", b"start 0\nresults exit\n" + b"# " + b"x" * 61440 + b"\n")):
+            with self.subTest(name):
+                d = dict(base)
+                d[tp] = text
+                self.assertTrue(diag.engine_loader_problems(d), name)
+        d = dict(base)
+        d[tp] = b"START 0 # comment\n  Results   exit // gtf comment\n"   # case-insensitive word 0, comments ignored
+        self.assertEqual(diag.engine_loader_problems(d), [])
 
 
 class NoBundledBinaries(unittest.TestCase):

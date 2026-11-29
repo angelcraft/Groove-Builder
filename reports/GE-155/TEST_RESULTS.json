@@ -5,171 +5,13 @@
   "android_tested": false,
   "runs": [
     {
-      "python": "3.13.5",
-      "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 136,
-      "failures": 0,
-      "errors": 0,
-      "skipped": [
-        "test_gui.View.test_smoke: tkinter not available in this Python"
-      ],
-      "subtests_passed": 1489,
-      "subtests_failed": 0,
-      "subtests_per_test": {
-        "test_archive.Corpus.test_invalid_fixtures": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_archive.Corpus.test_valid_fixtures": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
-          "passed": 16,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_at_every_step_then_recover": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_during_recovery": {
-          "passed": 198,
-          "failed": 0
-        },
-        "test_diag.Faults.test_io_error_at_every_step": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_diag.Faults.test_io_error_at_every_step_of_uninstall": {
-          "passed": 16,
-          "failed": 0
-        },
-        "test_diag.Faults.test_tampered_journal_is_untrusted": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_diag.Leftover.test_case_variants_and_profile_states": {
-          "passed": 15,
-          "failed": 0
-        },
-        "test_diag.Leftover.test_status_reports_missing_or_wrong_profile": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.NormalModeLinks.test_levels_link_outside_the_sd_is_refused": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_count_and_duplicates": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_entry_validation_rejects_traversal_and_collisions": {
-          "passed": 8,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_valid_corpus_accepted": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_whole_invalid_corpus_is_refused_before_touching_anything": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_changed_files_stop_everything": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_inventory_tampering": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_unknown_files_stop_everything": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_engine_compat.Compat.test_marker_parsing": {
-          "passed": 13,
-          "failed": 0
-        },
-        "test_engine_compat.Compat.test_matrix": {
-          "passed": 13,
-          "failed": 0
-        },
-        "test_install.SlotRegistry.test_invalid_registries": {
-          "passed": 19,
-          "failed": 0
-        },
-        "test_manifest_schema.SchemaParity.test_strict_json": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_manifest_schema.SchemaParity.test_structural_parity": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_review_7239548049.AssignRevalidation.test_installed_copy_invalid": {
-          "passed": 9,
-          "failed": 0
-        },
-        "test_review_7239548049.FutureCapabilities.test_malformed_or_duplicate_refused": {
-          "passed": 5,
-          "failed": 0
-        },
-        "test_review_7239548049.FutureCapabilities.test_never_substitute_required": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_review_7239548049.FutureCapabilities.test_unknown_contract_or_build_still_refused": {
-          "passed": 2,
-          "failed": 0
-        },
-        "test_review_7239548049.GateCoherence.test_gate_closed_during_every_mutation": {
-          "passed": 7,
-          "failed": 0
-        },
-        "test_review_7239548049.GateCoherence.test_gate_stays_closed_after_crash_until_recover": {
-          "passed": 14,
-          "failed": 0
-        },
-        "test_review_7239548049.LockAcquireFailure.test_failures": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_review_7239548049.RegistryCapable.test_contract_checked": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_review_fixes.Links.test_symlinked_components": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_review_fixes.MaliciousJournal.test_rejected_and_evidence_retained": {
-          "passed": 15,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_crash_at_every_step": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_crash_during_recovery": {
-          "passed": 556,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_io_error_at_every_step_rolls_back_in_process": {
-          "passed": 113,
-          "failed": 0
-        }
-      }
-    },
-    {
       "python": "3.13.18",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 136,
+      "tests_run": 151,
       "failures": 0,
       "errors": 0,
       "skipped": [],
-      "subtests_passed": 1489,
+      "subtests_passed": 1582,
       "subtests_failed": 0,
       "subtests_per_test": {
         "test_archive.Corpus.test_invalid_fixtures": {
@@ -178,6 +20,10 @@
         },
         "test_archive.Corpus.test_valid_fixtures": {
           "passed": 3,
+          "failed": 0
+        },
+        "test_diag.EngineLoaderMirror.test_mutations_the_engine_refuses": {
+          "passed": 13,
           "failed": 0
         },
         "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
@@ -244,159 +90,15 @@
           "passed": 4,
           "failed": 0
         },
-        "test_engine_compat.Compat.test_marker_parsing": {
-          "passed": 13,
-          "failed": 0
-        },
-        "test_engine_compat.Compat.test_matrix": {
-          "passed": 13,
-          "failed": 0
-        },
-        "test_install.SlotRegistry.test_invalid_registries": {
-          "passed": 19,
-          "failed": 0
-        },
-        "test_manifest_schema.SchemaParity.test_strict_json": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_manifest_schema.SchemaParity.test_structural_parity": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_review_7239548049.AssignRevalidation.test_installed_copy_invalid": {
-          "passed": 9,
-          "failed": 0
-        },
-        "test_review_7239548049.FutureCapabilities.test_malformed_or_duplicate_refused": {
-          "passed": 5,
-          "failed": 0
-        },
-        "test_review_7239548049.FutureCapabilities.test_never_substitute_required": {
+        "test_diag.V0Kit.test_installed_tree_equals_the_engine_kit_layout": {
           "passed": 4,
           "failed": 0
         },
-        "test_review_7239548049.FutureCapabilities.test_unknown_contract_or_build_still_refused": {
-          "passed": 2,
-          "failed": 0
-        },
-        "test_review_7239548049.GateCoherence.test_gate_closed_during_every_mutation": {
-          "passed": 7,
-          "failed": 0
-        },
-        "test_review_7239548049.GateCoherence.test_gate_stays_closed_after_crash_until_recover": {
-          "passed": 14,
-          "failed": 0
-        },
-        "test_review_7239548049.LockAcquireFailure.test_failures": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_review_7239548049.RegistryCapable.test_contract_checked": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_review_fixes.Links.test_symlinked_components": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_review_fixes.MaliciousJournal.test_rejected_and_evidence_retained": {
-          "passed": 15,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_crash_at_every_step": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_crash_during_recovery": {
-          "passed": 556,
-          "failed": 0
-        },
-        "test_transactions.Transactions.test_io_error_at_every_step_rolls_back_in_process": {
-          "passed": 113,
-          "failed": 0
-        }
-      }
-    },
-    {
-      "python": "3.9.25",
-      "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 136,
-      "failures": 0,
-      "errors": 0,
-      "skipped": [],
-      "subtests_passed": 1489,
-      "subtests_failed": 0,
-      "subtests_per_test": {
-        "test_archive.Corpus.test_invalid_fixtures": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_archive.Corpus.test_valid_fixtures": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
-          "passed": 16,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_at_every_step_then_recover": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_diag.Faults.test_crash_during_recovery": {
-          "passed": 198,
-          "failed": 0
-        },
-        "test_diag.Faults.test_io_error_at_every_step": {
-          "passed": 25,
-          "failed": 0
-        },
-        "test_diag.Faults.test_io_error_at_every_step_of_uninstall": {
-          "passed": 16,
-          "failed": 0
-        },
-        "test_diag.Faults.test_tampered_journal_is_untrusted": {
-          "passed": 6,
-          "failed": 0
-        },
-        "test_diag.Leftover.test_case_variants_and_profile_states": {
-          "passed": 15,
-          "failed": 0
-        },
-        "test_diag.Leftover.test_status_reports_missing_or_wrong_profile": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.NormalModeLinks.test_levels_link_outside_the_sd_is_refused": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_count_and_duplicates": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_entry_validation_rejects_traversal_and_collisions": {
+        "test_diag.V0Kit.test_pins_match_the_fixture_files_and_codex_sums": {
           "passed": 8,
           "failed": 0
         },
-        "test_diag.PackageGates.test_valid_corpus_accepted": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.PackageGates.test_whole_invalid_corpus_is_refused_before_touching_anything": {
-          "passed": 113,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_changed_files_stop_everything": {
-          "passed": 3,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_inventory_tampering": {
-          "passed": 4,
-          "failed": 0
-        },
-        "test_diag.Uninstall.test_unknown_files_stop_everything": {
+        "test_diag.V0Kit.test_the_kit_is_diagnostic_only_never_the_normal_profile": {
           "passed": 4,
           "failed": 0
         },
@@ -406,6 +108,22 @@
         },
         "test_engine_compat.Compat.test_matrix": {
           "passed": 13,
+          "failed": 0
+        },
+        "test_engine_native.Native.test_id_syntax_agrees": {
+          "passed": 17,
+          "failed": 0
+        },
+        "test_engine_native.Native.test_installed_trees_are_accepted_for_both_pairs": {
+          "passed": 6,
+          "failed": 0
+        },
+        "test_engine_native.Native.test_loader_never_accepts_a_partial_tree": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_engine_native.Native.test_mirror_agrees_with_the_native_loader": {
+          "passed": 16,
           "failed": 0
         },
         "test_install.SlotRegistry.test_invalid_registries": {
@@ -472,7 +190,8 @@
           "passed": 113,
           "failed": 0
         }
-      }
+      },
+      "ok": true
     }
   ],
   "base_commit": "d3c971f",
@@ -669,5 +388,6 @@
         "real SD/Switch"
       ]
     }
-  }
+  },
+  "native_engine_oracle": "GROOVE_ENGINE_SRC=origin/grok/engine-b2-integration@4e50fdd (read-only checkout), 5 native tests passed"
 }

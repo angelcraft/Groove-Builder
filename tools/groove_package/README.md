@@ -18,7 +18,7 @@ python tools/groove_install.py status --sd E:\  |  recover --sd E:\
 ```
 Modo diagnóstico (BORRADOR; instalación **separada** en `sd:/groove-diag/`, nunca toca `groove/`; solo paquetes sintéticos A/B):
 ```
-python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\ [--inventory-dir DIR] [--allow-package-id ID]
+python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\ [--inventory-dir DIR] [--allow-package-id ID  (solo desarrollo: GROOVE_DIAG_DEV_IDS=1)]
 python tools/groove_install.py diag-status --sd E:\ [--inventory FILE]
 python tools/groove_install.py diag-uninstall --inventory FILE --sd E:\ [--collect-dir DIR] [--remove-collected-logs]
 python tools/groove_install.py diag-recover --sd E:\

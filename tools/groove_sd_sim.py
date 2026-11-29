@@ -41,6 +41,9 @@ from groove_package.installer import SD  # noqa: E402
 from groove_package.diag import DiagSD, DiagError, PROFILE_BYTES  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "..", "tests", "package", "fixtures", "valid")
+KIT_DIR = os.path.join(HERE, "..", "tests", "package", "fixtures", "kit-v0")
+KID_A = "org.groovebuilder.e291e52f-c146-41b0-823e-40b9fccb1338"     # the kit reuses the corpus ids (version 1.2.0)
+KID_B = "org.groovebuilder.2247d7d8-7f17-4a5f-8a47-be342e2f3844"
 A10, A11, B10 = "synthetic-a-1.0.0.groove", "synthetic-a-1.1.0.groove", "synthetic-b-1.0.0.groove"
 ID_A = "org.groovebuilder.e291e52f-c146-41b0-823e-40b9fccb1338"
 ID_B = "org.groovebuilder.2247d7d8-7f17-4a5f-8a47-be342e2f3844"
@@ -569,6 +572,66 @@ class Runner:
         d.uninstall(r["inventory"])
         return "recover/uninstall refused with LOCKED while another process held the diagnostic mutex; normal mode independent"
 
+    def diag_kit_v0(self):
+        """GE-151's physical-validation kit (corpus ids, version 1.2.0, pinned by SHA-256): slots by ID, diag only,
+        refused in normal mode, next to an in-use groove/ tree."""
+        def kit(n):
+            with open(os.path.join(KIT_DIR, n), "rb") as f:
+                return f.read()
+        a, b = kit("Custom-Remix-A.groove"), kit("Custom-Remix-B.groove")
+        root, inv = self.diag_sd("diag-kit-v0")
+        before = full(root)
+        # never mixed with the GE-155 corpus pair, never with other bytes
+        for what, pk in (("kit A + corpus B", [a, pkg(B10)]), ("corpus A + kit B", [pkg(A10), b])):
+            try:
+                DiagSD(root, inv).install(pk)
+            except InstallError:
+                pass
+            else:
+                raise AssertionError(f"{what}: must be refused")
+            self.eq(full(root), before, f"{what}: SD untouched")
+        # the same ids with different content must never reach the normal profile (shared saves); nothing changes
+        for what, call in (("install", lambda: SD(root).install(a)), ("plan", lambda: SD(root).plan(b))):
+            try:
+                call()
+            except InstallError as e:
+                self.eq(e.code, "PACKAGE_DIAG_ONLY", f"normal {what} of the kit")
+            else:
+                raise AssertionError(f"normal {what} of the kit must be refused")
+            self.eq(full(root), before, f"normal {what}: SD untouched")
+        # slots are decided by ID: B then A gives exactly the same tree and the same slots as A then B
+        r_ba = DiagSD(root, inv).install([b, a])
+        self.eq([(p["id"], p["slot"]) for p in r_ba["packages"]], [(KID_A, "A"), (KID_B, "B")], "B,A -> slots by id")
+        t_ba = full(root)
+        DiagSD(root, inv).uninstall(r_ba["inventory"])
+        self.eq(full(root), before, "SD after B,A round trip")
+        r = DiagSD(root, inv).install([a, b])
+        self.eq(full(root), t_ba, "A,B tree identical to B,A tree")
+        self.eq(outside_diag(root), outside_diag_ref(before), "groove/ and the rest of the SD")
+        base = os.path.join(KIT_DIR, "loader-fixture")
+        for pid in (KID_A, KID_B):
+            for n in ("manifest.json", "timeline.gtf"):
+                with open(os.path.join(base, "levels", pid, n), "rb") as f1, \
+                        open(os.path.join(root, "groove-diag", "levels", pid, n), "rb") as f2:
+                    self.eq(f1.read() == f2.read(), True, f"{pid}/{n} identical to the engine kit")
+        with open(os.path.join(root, "groove-diag", "slots.json"), "rb") as f:
+            ours = json.loads(f.read())
+        with open(os.path.join(base, "slots.json"), "rb") as f:
+            theirs = json.loads(f.read())
+        self.eq(dict(ours, generation=0), theirs, "slots.json (only generation may differ)")
+        # what the diagnostic engine itself writes: log/ and save/ are artifacts, collected and kept, not foreign
+        write(root, "groove-diag/log/ht3.log", b"engine log\n")
+        write(root, "groove-diag/save/ht3.json", b"{}")
+        u = DiagSD(root, inv).uninstall(r["inventory"])
+        self.eq(sorted(u["kept"]), ["log/ht3.log", "save/ht3.json"], "engine artifacts kept")
+        os.remove(os.path.join(root, "groove-diag", "log", "ht3.log"))
+        os.remove(os.path.join(root, "groove-diag", "save", "ht3.json"))
+        for d in ("log", "save"):
+            os.rmdir(os.path.join(root, "groove-diag", d))
+        os.rmdir(os.path.join(root, "groove-diag"))
+        self.eq(full(root), before, "SD after the kit round trip")
+        return "v0 kit: pinned bytes, slots by id, never mixed, refused in normal mode, tree identical to the engine kit"
+
     def diag_frozen_cli(self):
         root, inv = self.diag_sd("diag-frozen-cli")
         before = full(root)
@@ -583,7 +646,16 @@ class Runner:
         r4 = self.run_cli("diag-uninstall", "--sd", root, "--inventory", invf, "--inventory-dir", inv)
         self.eq(r4["rc"], 0, f"diag-uninstall {r4['out']}")
         self.eq(full(root), before, "whole SD identical after the frozen CLI round trip")
-        return "frozen CLI: diag-install/status/leftover refusal/uninstall; SD identical"
+        ka, kb = os.path.join(KIT_DIR, "Custom-Remix-A.groove"), os.path.join(KIT_DIR, "Custom-Remix-B.groove")
+        r5 = self.run_cli("install", ka, "--sd", root)
+        self.eq((r5["rc"] != 0, r5["out"].get("code")), (True, "PACKAGE_DIAG_ONLY"), "kit in normal mode")
+        self.eq(full(root), before, "SD untouched by the refused normal install")
+        r6 = self.run_cli("diag-install", kb, ka, "--sd", root, "--inventory-dir", inv)
+        self.eq(r6["rc"], 0, f"kit diag-install {r6['out']}")
+        r7 = self.run_cli("diag-uninstall", "--sd", root, "--inventory", r6["out"]["inventory"], "--inventory-dir", inv)
+        self.eq(r7["rc"], 0, f"kit diag-uninstall {r7['out']}")
+        self.eq(full(root), before, "SD identical after the frozen CLI kit round trip")
+        return "frozen CLI: diag-install/status/leftover refusal/uninstall + pinned v0 kit; SD identical"
 
     # ---------------------------------------------------------------- frozen CLI
     def run_cli(self, *args):
@@ -632,6 +704,7 @@ class Runner:
         self.check("diag-uninstall-crash-and-io-every-step", self.diag_uninstall_faults)
         self.check("diag-uninstall-discrepancies", self.diag_discrepancies)
         self.check("diag-lock-contention", self.diag_lock_contention)
+        self.check("diag-kit-v0-pinned-and-engine-artifacts", self.diag_kit_v0)
         if self.cli:
             self.check("frozen-cli", self.frozen_cli)
             self.check("diag-frozen-cli", self.diag_frozen_cli)

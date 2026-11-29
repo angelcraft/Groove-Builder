@@ -36,6 +36,7 @@ from .lock import InstallerLock
 from .manifest import load_json_strict, validate_manifest, parse_version, valid_id_syntax, TIMELINES
 from .safefs import check_chain, check_tree, read_bounded, lstat_or_none, is_link_like
 from .validator import validate_package, validate_installed
+from . import testkit
 
 JOURNAL_FORMAT = "groove-install-journal/2"
 JOURNAL_KEYS = {"format", "tx", "op", "id", "state", "level", "had_level", "has_new_level", "slots",
@@ -52,6 +53,16 @@ LEVEL_FILES = {"manifest.json": limits.MAX_MANIFEST_BYTES,
 
 def _sha(b):
     return hashlib.sha256(b).hexdigest()
+
+
+def refuse_diag_only(pkg):
+    """The GE-151 validation kit reuses the corpus ids with different content: in the normal profile the saves would be
+    shared between different charts, so it is diagnostic/test-SD only (GE-154)."""
+    if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified"):
+        raise InstallError("PACKAGE_DIAG_ONLY",
+                           f"{pkg.id} {pkg.version} is the synthetic GE-151 validation kit: it reuses the ids of the corpus "
+                           "fixtures with different content, so in the normal profile it would share saves with "
+                           "other charts. Use `diag-install` (sd:/groove-diag/) for it.")
 
 
 def level_digest_of(files: dict) -> str:
@@ -389,6 +400,7 @@ class SD:
     def plan(self, data: bytes, target=None, slot="auto"):
         """Read-only dry run. `target` (explicit override) is allowed only here."""
         pkg = validate_package(data)
+        refuse_diag_only(pkg)
         tgt = target if target is not None else resolve_marker(self.groove)
         check_compat(pkg, tgt)
         cur = self.installed(pkg.id) if os.path.isdir(self.groove) else None
@@ -430,6 +442,7 @@ class SD:
 
     def install(self, data: bytes, slot="auto"):
         pkg = validate_package(data)
+        refuse_diag_only(pkg)
 
         def op():
             tgt = resolve_marker(self.groove)  # read under the lock; no override for mutations

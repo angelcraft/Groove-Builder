@@ -7,6 +7,12 @@
 - Working branch: `grok/groove-package-validator`
 - Status: ready for review (BORRADOR; decisiones V0 implementadas, sin congelación final)
 
+## Ronda 5 — compatibilidad exacta con el motor de Codex (GE-154 7260260959, PR #9 7260261386, auditoría 4e50fdd)
+`testkit.py` (ranuras por ID; kit 1.2.0 fijado por SHA-256 con los ids del corpus; solo diagnóstico, rechazado en modo normal),
+`engine_loader_problems` (reflejo del cargador), `log/`+`save/` como artefactos del motor, fixtures `kit-v0/`, escenario sim
+`diag-kit-v0-pinned-and-engine-artifacts`, y `tests/package/test_engine_native.py` (compila el cargador real de `grok/engine-b2-integration`
+y lo ejecuta sobre los árboles instalados, incluidos cortes en cada paso). Veredicto de IDs y tabla: `FORMAT_QUESTIONS.md`. Sin pruebas físicas.
+
 ## Ronda 4 — Modo diagnóstico del instalador (GE-154 comentario 7257065167; diseño de Codex `5c16651`, solo lectura)
 Instalación **separada** en `sd:/groove-diag/`; nunca toca `groove/`, `atmosphere/`, `JKSV/` ni `switch/`. Solo dos paquetes
 sintéticos A/B ya validados (3 válidos / 113 inválidos del corpus + registro compatible); sin `engine.json`, módulos, IPS,

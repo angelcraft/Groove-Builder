@@ -1,0 +1,1 @@
+{"adapter":"multi","engine_contract":1,"engine_min":"0.6.0","format":"groove-package/1","id":"org.groovebuilder.e291e52f-c146-41b0-823e-40b9fccb1338","profile":"runtime","required_capabilities":["timeline.gtf"],"results":"custom","timeline":{"format":"gtf","path":"timeline.gtf"},"title":"Custom Remix A (synthetic)","version":"1.2.0"}
