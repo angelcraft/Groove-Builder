@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the GE-155 suite and print/write exact counts (tests, subtests, failures). Exit 1 on any failure."""
+import faulthandler
 import json
 import os
 import platform
@@ -17,6 +18,12 @@ class Result(unittest.TextTestResult):
         self.sub_fail = 0
         self.per_test = {}
 
+    def startTest(self, test):
+        if os.environ.get("GROOVE_TEST_TRACE"):
+            sys.stderr.write("START %s\n" % test.id())
+            sys.stderr.flush()
+        super().startTest(test)
+
     def addSubTest(self, test, sub, err):
         super().addSubTest(test, sub, err)
         key = test.id()
@@ -30,6 +37,7 @@ class Result(unittest.TextTestResult):
 
 
 def main():
+    faulthandler.dump_traceback_later(480, repeat=True, file=sys.stderr)  # a hung test shows its stack in CI logs
     suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py")
     with open(os.devnull, "w") as null:
         r = unittest.TextTestRunner(resultclass=Result, stream=null, verbosity=0).run(suite)
