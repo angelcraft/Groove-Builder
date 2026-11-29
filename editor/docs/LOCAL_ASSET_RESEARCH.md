@@ -68,3 +68,19 @@ Import both files together into Local Vault and open Inspect atlas frames.
 The original main sample yields 24 bounded rectangles with nonempty alpha.
 The 37 records with negative X stay excluded. Frame IDs preserve SPR
 indices. Pivot, clip membership, duration and loop semantics remain open.
+
+### SPR sprite references
+
+Between the end of the rectangle table and the next section, the two
+RING files fit 60-byte records plus zero alignment padding. The count
+is header word 2 (zero-based). The first signed word in every record
+indexes the rectangle table. The following five finite floats are
+exported as transform candidates. Their roles are not confirmed.
+
+Of the 37 negative-X entries in main, 35 have incoming references.
+The negative entry in the smaller background sample has none. These
+are addressable records, and cannot be treated as universally unused.
+Their shared tuple cannot be cropped from the local atlas. Whether it
+selects an external texture or encodes a different kind of sprite
+remains open. The name-to-channel links and time units are unverified.
+Use the local inspector with --all-records to trace indices.

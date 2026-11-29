@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import struct
 
@@ -51,8 +52,41 @@ def inspect(data, *, all_records=False):
                     list(record) for record in struct.iter_unpack(
                         fmt, data[section["start"]:section["end"]])
                 ]
+    links = inspect_sprite_references(data, header, sections, records, all_records)
     return {"byte_length": len(data), "header": header, "sections": sections,
-            "printable_string_tables": names, "fixed_record_candidates": records}
+            "printable_string_tables": names, "fixed_record_candidates": records,
+            "sprite_references": links}
+
+
+def inspect_sprite_references(data, header, sections, records, all_records):
+    if "0" not in records:
+        return None
+    start = sections[0]["end"]
+    count = header[2]
+    end = start + count * 60
+    padding = sections[1]["start"] - end
+    if not 0 <= padding < 16 or any(data[end:sections[1]["start"]]):
+        return None
+    sprite_count = records["0"]["count"]
+    uses = [0] * sprite_count
+    references = []
+    for index in range(count):
+        offset = start + index * 60
+        sprite_index, *values = struct.unpack_from("<i5f", data, offset)
+        if not 0 <= sprite_index < sprite_count or not all(map(math.isfinite, values)):
+            return None
+        uses[sprite_index] += 1
+        if all_records:
+            references.append({"sprite_index": sprite_index, "transform_candidate": values})
+    negative = [
+        index for index in range(sprite_count)
+        if struct.unpack_from("<i", data, sections[0]["start"] + index * 16)[0] < 0
+    ]
+    result = {"stride": 60, "record_count": count, "negative_x_count": len(negative),
+              "referenced_negative_x_count": sum(uses[i] > 0 for i in negative)}
+    if all_records:
+        result.update(records=references, uses_by_sprite_index=uses)
+    return result
 
 
 def main():
