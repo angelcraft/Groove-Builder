@@ -70,3 +70,11 @@ vtables y nombres de escenas R21. La lista se comprueba en los tests contra `eng
 - Comprobado en local (sin publicar nada) con Orochi `dd58f3f` compilado desde su fuente pública y con los `main`
   parcheados de HoopDX v0.1–v0.7: ver `OROCHI_HOOPDX_COMPAT.md` §3 y §4.
 - `tools/compat_inventory.py` sigue disponible como inventario mínimo (rutas, hashes e IPS).
+
+## Re-análisis de un informe anterior (`--reanalyze`, t172u)
+
+`python tools/compat_analyze.py --reanalyze compat_report.json --out <carpeta-nueva>` aplica la lógica actual a un
+informe ya generado (también v1), sin la copia ni binarios: cruza las listas de hooks con `ENGINE_SITES` y
+`ENGINE_CALLS` (con ALTA para las llamadas de hilos Seq, cambio de escena y teardown B2), reconoce el `main` retail
+comprimido, clasifica Orochi (`similarity`, `classification`) y vuelve a generar `missing_inventory`. No sustituye
+a `--detail` (sin hashes por segmento ni hooks por símbolo Sail si el informe original no los tenía).

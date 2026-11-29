@@ -164,6 +164,9 @@ def symbol_offset(name):
 # Hashes of the NSO files and the main ranges they change vs the original main (offsets only, no bytes).
 HOOPDX_MAIN_RANGES = [(0x4296CC, 0x42B25C, "HT2 (Hoop Trundling 2) script region"), (0xA66C50, 0xA66E50, "code cave at end of .text")]
 KNOWN_MAINS = {
+    # retail exefs main as shipped (LZ4-compressed NSO); same code as 30d5f1ce (pinned in HoopDX v0.1 manifest and in
+    # source/switch_startup_plan.hpp as "source main").
+    "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e": ("original main 03FF4A3B (retail NSO, unmodified)", []),
     "30d5f1cedf829ac51e4eaaa44bb6c72669c180cb102f6e02bd4a24d47313533f": ("original main 03FF4A3B (copy used by HoopDX v0.1 BASE)", []),
     "121c1aa371c825edc535db3c19721aff68489ae8ea6c0235a0e5b76537c67cd1": ("HoopDX v0.1 preset / v0.4 restore", [HOOPDX_MAIN_RANGES[1]]),
     "954b27739060578b8d5db0a0c9c15401e160d8e7433a7ca29c8a423b9f955067": ("HoopDX v0.4 A (57 originals, guard)", HOOPDX_MAIN_RANGES),
@@ -527,6 +530,32 @@ def path_strings(strs):
     mounts = sorted({m.group(1) for s in paths for m in [re.match(r"^([A-Za-z0-9_\-]{1,31}):/", s)] if m})
     return paths[:200], mounts
 
+# Engine-called functions whose foreign hooking is ALTA: they run in every Seq thread / scene switch or inside the
+# B2 teardown path (a hook that blocks, keeps scene pointers or skips orig breaks the barrier or the session).
+HIGH_RISK_CALLS = {0x514D70, 0x514DD0, 0x514A90, 0x5153A0, 0x514FB0, 0x514FD0, 0x514FF0, 0x4D9DC0, 0x4D9EC0, 0x4DAA70, 0x4D9EA0,
+                   0x509570, 0x4DFB60, 0x4DFC70, 0x4E02F0, 0x130500, 0x138D40}
+
+def hooked_call_conflict(label, o, high_conf):
+    sev = "ALTA" if o in HIGH_RISK_CALLS else "MEDIA"
+    return {"severity": sev, "source": label, "what": f"engancha {ENGINE_CALLS[o]}, función que el motor LLAMA: nuestras llamadas pasan por su hook"
+            + (" (hilos Seq / cambio de escena / teardown B2: revisar su cuerpo)" if sev == "ALTA" else ""),
+            "range": [hex(o), hex(o + ENVELOPE)], "engine_site": ENGINE_CALLS[o], "engine_off": hex(o),
+            "category": "llamadas del motor", "kind": "hooked_engine_call", "confidence": "alta" if high_conf else "media"}
+
+def orochi_semantics(slot, hooked, called):
+    """Facts derived from THIS binary's sites only (v1 printed dd58f3f semantics for any Orochi-like module)."""
+    out = []
+    if 0x416220 in hooked:
+        out.append({"topic": "Orochi (semántica)", "detail": f"{slot}: sustituye la entrada del Remix 20 (0x416220); el motor usa R21/HT2, distintos"})
+    if 0x488940 in hooked:
+        out.append({"topic": "Orochi (semántica)", "detail": f"{slot}: engancha StageFactory::create (0x488940), por encima de nuestros ctor hooks R21/HT2: debe llamar a orig"})
+    if 0x137050 in called:
+        out.append({"topic": "Orochi (semántica)", "detail": f"{slot}: llama a InitGameplay (0x137050), que el motor engancha: passthrough fuera de sesión (cubierto en emulación)"})
+    rec = sorted(o for o in hooked if o in ENGINE_CALLS and ENGINE_CALLS[o].startswith("cue:"))
+    if len(rec) >= 5:
+        out.append({"topic": "Orochi (semántica)", "detail": f"{slot}: engancha {len(rec)} funciones de cue que los charts del motor también llaman (perfil de grabador)"})
+    return out
+
 def identify_orochi(offs, strs, syms, sail_used=()):
     if not any(any(k in st for k in OROCHI_STRINGS) for st in strs): return None
     offs = set(offs); used = set(sail_used); per = []
@@ -542,7 +571,12 @@ def identify_orochi(offs, strs, syms, sail_used=()):
            "missing": best["missing"], "extra_in_binary": best["extra"], "possibly_moved": moved,
            "symbol_hooks": sorted(used), "symbol_hooks_missing": best["symbol_hooks_missing"], "symbol_hooks_extra": best["symbol_hooks_extra"],
            "per_version": per}
+    union = len(set(offs) | next(v for c, d, v, _ in OROCHI_VERSIONS if c == best["commit"]))
+    out["similarity"] = round(best["matched"] / union, 3) if union else 0.0
     out["exact"] = not (best["missing"] or best["extra"] or best["symbol_hooks_missing"] or best["symbol_hooks_extra"])
+    out["classification"] = ("versión pública" if out["exact"] else
+                             "variante cercana de una versión pública" if out["similarity"] >= 0.5 else
+                             "derivado/fork: comparte el esqueleto Orochi (Hakkun+Sail) pero no el conjunto de hooks de ninguna versión")
     out["fork_or_unpublished"] = not out["exact"]
     out["note"] = "Orochi no publica binarios: identificación por conjunto de sitios (offset + símbolo Sail), no por hash. Un fork o un build local puede diferir."
     return out
@@ -674,10 +708,15 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
                         ". Los módulos ANTES de subsdk4 son visibles para las comprobaciones del motor (fail-closed); los de DESPUÉS envuelven nuestros hooks sin que el motor lo vea."})
     ref = load_reference_main(reference_main) if reference_main else None
     all_mounts = {}
+    for d in sorted((root / "atmosphere" / "contents" / TITLE).iterdir()):
+        if d.is_dir() and d.name not in ("exefs", "romfs", "cheats"):
+            rep["info"].append({"topic": "carpetas ignoradas", "detail": f"contents/{TITLE}/{d.name}: Atmosphère no la carga (sólo exefs/romfs/cheats)"})
     for slot in slots:
         p = exefs / slot
         if _is_link(p) or not p.is_file(): continue
         if slot in ("main.npdm",) or slot.endswith(".npdm"): continue
+        if slot not in SLOT_ORDER:
+            rep["info"].append({"topic": "exefs", "detail": f"{slot}: nombre que el cargador no usa (se ignora); no es un módulo"}); continue
         m = {"slot": slot, "sha256": sha256(p), "bytes": p.stat().st_size}
         if slot.startswith("subsdk") and slot[6:].isdigit():
             m["init_position_vs_subsdk4"] = "antes (visible para el motor)" if int(slot[6:]) < 4 else ("slot del motor" if slot == "subsdk4" else "después (envuelve nuestros hooks)")
@@ -723,7 +762,7 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
         rev = {}
         for n, o in SYMBOL_MAP.items(): rev.setdefault(o, n)
         site_name = {x["off"]: x["name"] for x in ENGINE_SITES}
-        def name_of(o): return site_name.get(o) or ENGINE_CALLS.get(o) or rev.get(o) or ""
+        def name_of(o): return site_name.get(o) or ENGINE_CALLS.get(o) or rev.get(o) or ("init de Orochi (común a las 8 versiones)" if o == 0x50CBA0 else "")
         m["hook_sites_named"] = {hex(o): name_of(o) for o in sorted(set(hc["high"]) | set(hc["medium"]) | set(sail_used.values()))}
         hooked_calls = sorted(o for o in set(hc["high"]) | set(hc["medium"]) | set(sail_used.values()) if o in ENGINE_CALLS and o not in site_name)
         called_calls = sorted(o for o in set(hc["calls"]) | set(import_calls.values()) if o in ENGINE_CALLS)
@@ -739,10 +778,9 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
         orochi = identify_orochi(hc["high"], strs, syms, sail_used.keys())
         if orochi:
             m["orochi"] = orochi
-            rep["info"].append({"topic": "Orochi (semántica)", "detail": f"{slot}: Orochi sustituye el contenido del Remix 20 (stage 107, entrada 0x416220) y registra cada StageFactory::create; "
-                                "el motor usa el anfitrión R21 y HT2, distintos del Remix 20. Su gráfico llama a InitGameplay (0x137050), que el motor engancha: "
-                                "el hook del motor debe quedar inactivo fuera de una sesión Groove (comprobar en la fase 1 sin motor y en la fase de convivencia)."})
+            rep["info"].extend(orochi_semantics(slot, set(hc["high"]) | set(sail_used.values()), set(import_calls.values()) | set(hc["calls"])))
         if "HoopDX" in (m["module_name"] or "") or any("HoopDX" in s for s in strs): m["hoopdx_module"] = True
+        if any("groove-recorder" in s for s in strs) or "grooverec" in mounts: m["recorder"] = True
         if any(s.startswith("Groove Engine HT3") or "GrooveHT3" in s for s in strs): m["groove_engine"] = True
         if slot == "subsdk4" and not m.get("groove_engine"):
             rep["conflicts"].append({"severity": "ALTA", "source": slot, "what": "subsdk4 ocupado por un módulo que no parece Groove: no sustituir",
@@ -759,11 +797,7 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
         if db_offs:
             rep["info"].append({"topic": "base de símbolos Sail", "detail": f"{label}: {len(db_offs)} símbolos en la base Sail (disponibles, no necesariamente usados); se ignoran como tablas"})
         site_conflicts(label, [(o, o + ENVELOPE, "hook o búsqueda por símbolo Sail " + n) for n, o in sail_used.items()], "media", rep["conflicts"])
-        for o in hooked_calls:
-            conf = "alta" if o in hc["high"] else "media"
-            rep["conflicts"].append({"severity": "MEDIA", "source": label, "what": f"engancha {ENGINE_CALLS[o]}, función que el motor LLAMA: nuestras llamadas pasan por su hook",
-                                     "range": [hex(o), hex(o + ENVELOPE)], "engine_site": ENGINE_CALLS[o], "engine_off": hex(o),
-                                     "category": "llamadas del motor", "kind": "hooked_engine_call", "confidence": conf})
+        for o in hooked_calls: rep["conflicts"].append(hooked_call_conflict(label, o, o in hc["high"]))
         for n, o in sorted(import_calls.items()):
             for es in ENGINE_SITES:
                 if es["kind"] == "hook" and es["off"] == o:
@@ -860,6 +894,89 @@ def missing_inventory(rep):
     miss.append({"item": "versión de Atmosphère/firmware y estado de LayeredFS", "how": "indicarlo en texto (I7)"})
     return miss
 
+def reanalyze(old: dict):
+    """Re-run the current cross-check on an EARLIER compat_report.json (no binaries needed): v1 reports carry full hook
+    lists per module, hashes and file inventory. Output is the current schema, marked reanalysed_from."""
+    if not isinstance(old, dict) or not str(old.get("tool", "")).startswith("groove compat_analyze/"):
+        raise InputError("no es un compat_report.json de compat_analyze")
+    rep = {"tool": TOOL, "reanalysed_from": old["tool"], "input": "informe previo (sin binarios)", "title": TITLE, "expected_build_id": BUILD_ID,
+           "verified_on_hardware": False, "load_order_verified": False, "warnings": [], "files": {k: [{"path": e["path"], "bytes": e["bytes"], "sha256": e["sha256"]} for e in v]
+           for k, v in old.get("files", {}).items()}, "modules": {}, "patches": old.get("patches", []), "conflicts": [], "info": [], "detail": False,
+           "exefs_slots": [x for x in old.get("exefs_slots", []) if x in SLOT_ORDER or x.endswith(".npdm")],
+           "presumed_init_order": old.get("presumed_init_order", [])}
+    for x in old.get("exefs_slots", []):
+        if x not in SLOT_ORDER and not x.endswith(".npdm"):
+            rep["info"].append({"topic": "exefs", "detail": f"{x}: nombre que el cargador no usa (se ignora); no es un módulo"})
+    for k in rep["files"]:
+        for e in rep["files"][k]:
+            parts = e["path"].split("/")
+            if len(parts) > 3 and parts[:3] == ["atmosphere", "contents", TITLE] and parts[3] not in ("exefs", "romfs", "cheats", "romfs_metadata.bin"):
+                msg = f"contents/{TITLE}/{parts[3]}: Atmosphère no la carga (sólo exefs/romfs/cheats)"
+                if {"topic": "carpetas ignoradas", "detail": msg} not in rep["info"]: rep["info"].append({"topic": "carpetas ignoradas", "detail": msg})
+    H = lambda xs: [int(x, 16) for x in (xs or [])]
+    all_mounts = {}
+    for slot, om in old.get("modules", {}).items():
+        if slot not in SLOT_ORDER: continue
+        m = {k: om[k] for k in ("slot", "sha256", "bytes", "format", "build_id", "module_name", "init_position_vs_subsdk4", "mount_names", "sd_paths", "svc",
+                                "imports_by_area", "groove_engine", "error") if k in om}
+        rep["modules"][slot] = m
+        if om.get("error"): continue
+        if slot == "main":
+            known = KNOWN_MAINS.get(om["sha256"]); m["known"] = known[0] if known else "desconocido (main modificado o comprimido de otra forma)"
+            m["build_id_matches"] = build_id_matches(om.get("build_id") or "")
+            m["engine_sites_changed"] = om.get("engine_sites_changed", [])
+            if not m["build_id_matches"]:
+                rep["conflicts"].append({"severity": "ALTA", "source": "exefs/main", "what": "Build ID de main distinto: el motor no hace nada", "range": None,
+                                         "engine_site": "-", "engine_off": "-", "category": "identidad", "kind": "identity", "confidence": "alta"})
+            for name in m["engine_sites_changed"]:
+                s0 = next(x for x in ENGINE_SITES if x["name"] == name)
+                rep["conflicts"].append({"severity": severity_for(s0, "code"), "source": "exefs/main modificado", "what": "instrucciones distintas del main original en un sitio del motor",
+                                         "range": [hex(s0["off"]), hex(s0["off"] + 8)], "engine_site": name, "engine_off": hex(s0["off"]), "category": s0["cat"], "kind": s0["kind"], "confidence": "alta"})
+            if known: site_conflicts("exefs/main (" + known[0] + ")", known[1], "alta", rep["conflicts"])
+            continue
+        label = slot + (" (" + om["module_name"] + ")" if om.get("module_name") else "")
+        if om.get("groove_engine"):
+            rep["info"].append({"topic": "motor Groove existente", "detail": f"{label}: motor Groove (se sustituye temporalmente y se restaura byte a byte)"}); continue
+        hi, med = H(om.get("hook_sites_high")), H(om.get("hook_sites_medium"))
+        sail_used = {n: SYMBOL_MAP[n] for n in om.get("sail_symbol_lookups", {}) if n in SYMBOL_MAP}
+        rev = {}
+        for n, o in SYMBOL_MAP.items(): rev.setdefault(o, n)
+        site_name = {x["off"]: x["name"] for x in ENGINE_SITES}
+        m["hook_sites_high"] = [hex(o) for o in hi]; m["hook_sites_medium"] = [hex(o) for o in med]
+        m["hook_sites_named"] = {hex(o): site_name.get(o) or ENGINE_CALLS.get(o) or rev.get(o) or ("init de Orochi (común a las 8 versiones)" if o == 0x50CBA0 else "") for o in sorted(set(hi) | set(med) | set(sail_used.values()))}
+        hooked = set(hi) | set(med) | set(sail_used.values())
+        hooked_calls = sorted(o for o in hooked if o in ENGINE_CALLS and o not in site_name)
+        called = {SYMBOL_MAP.get(n) for n in om.get("main_functions_called_by_symbol", {})} | set(H(om.get("main_calls")))
+        m["engine_called_functions_hooked"] = {hex(o): ENGINE_CALLS[o] for o in hooked_calls}
+        m["engine_called_functions_also_called"] = {hex(o): ENGINE_CALLS[o] for o in sorted(o for o in called if o in ENGINE_CALLS)}
+        site_conflicts(label, [(o, o + ENVELOPE, "hook/parche instalado por el módulo") for o in hi], "alta", rep["conflicts"])
+        site_conflicts(label, [(o, o + ENVELOPE, "posible hook (offset pasado una vez como argumento)") for o in med], "media", rep["conflicts"])
+        for o in hooked_calls: rep["conflicts"].append(hooked_call_conflict(label, o, o in hi))
+        unknown = [hex(o) for o in sorted(hooked) if not m["hook_sites_named"].get(hex(o))]
+        if unknown: rep["info"].append({"topic": "hooks sin nombre", "detail": f"{label}: {', '.join(unknown)} (no están en las tablas de símbolos ni son sitios del motor)"})
+        if "orochi" in om:
+            strs = ["=== Orochi Initialised! ==="]
+            o2 = identify_orochi(hi, strs, [], sail_used.keys()); m["orochi"] = o2
+            rep["info"].extend(orochi_semantics(slot, hooked, called))
+        if "grooverec" in (om.get("mount_names") or []) or any("groove-recorder" in x for x in om.get("sd_paths") or []): m["recorder"] = True
+        for mt in om.get("mount_names") or []:
+            all_mounts.setdefault(mt, []).append(label)
+            if mt == OUR_MOUNT:
+                rep["conflicts"].append({"severity": "ALTA", "source": label, "what": f"usa el mismo nombre de montaje '{OUR_MOUNT}:' que el motor",
+                                         "range": None, "engine_site": "-", "engine_off": "-", "category": "SD", "kind": "mount", "confidence": "alta"})
+    order = {"ALTA": 0, "MEDIA": 1, "BAJA": 2, "INFO": 3}
+    seen, uniq = set(), []
+    for c in rep["conflicts"]:
+        k = (c["severity"], c["source"], c["what"], c["engine_site"], tuple(c["range"] or ()))
+        if k not in seen: seen.add(k); uniq.append(c)
+    rep["conflicts"] = sorted(uniq, key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
+    rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
+    rep["engine_sites_checked"] = len(ENGINE_SITES)
+    rep["missing_inventory"] = missing_inventory(rep)
+    rep["missing_inventory"].insert(0, {"item": f"informe generado con {old['tool']}: sin hooks por símbolo Sail ni hashes por segmento",
+                                        "how": "repetir con la versión actual y --detail"})
+    return rep
+
 def render_md(rep):
     L = ["# Informe de compatibilidad Groove Engine (análisis estático, NO validado en hardware)", "",
          f"Herramienta `{rep['tool']}` · título `{rep['title']}` · build esperado `{rep['expected_build_id']}`", "",
@@ -892,14 +1009,21 @@ def render_md(rep):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("copy", type=Path, help="raíz de la COPIA de la SD en el PC (contiene atmosphere/)")
+    ap.add_argument("copy", type=Path, nargs="?", help="raíz de la COPIA de la SD en el PC (contiene atmosphere/)")
+    ap.add_argument("--reanalyze", type=Path, help="en vez de una copia: un compat_report.json anterior (re-cruza sus listas con la lógica actual)")
     ap.add_argument("--out", type=Path, required=True, help="carpeta NUEVA fuera de la copia")
     ap.add_argument("--reference-main", type=Path, help="opcional: main original (NSO/ELF/imagen plana) para diferenciar un main modificado")
     ap.add_argument("--detail", action="store_true", help="añade por módulo hashes por segmento, imports y todas las referencias a main (sigue sin bytes)")
     a = ap.parse_args(argv)
     try:
+        if bool(a.copy) == bool(a.reanalyze): raise InputError("indica la copia o --reanalyze <compat_report.json>, no ambos")
         out = check_output(a.out, [a.copy, a.reference_main.parent if a.reference_main else None])
-        rep = analyze(a.copy, a.reference_main, a.detail)
+        if a.reanalyze:
+            try: old = json.loads(a.reanalyze.read_text("utf-8"))
+            except (OSError, ValueError) as e: raise InputError(f"no se puede leer el informe: {e}")
+            rep = reanalyze(old)
+        else:
+            rep = analyze(a.copy, a.reference_main, a.detail)
     except InputError as e:
         print("ERROR:", e, file=sys.stderr); return 2
     out.mkdir(parents=True, exist_ok=True)

@@ -194,9 +194,35 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(m["hook_sites_named"]["0x4efe80"], "GetMessage (title hook)")
             self.assertIn("text", m["detail"]["segment_sha256"])
             c = [x for x in rep["conflicts"] if x["kind"] == "hooked_engine_call"]
-            self.assertEqual(sorted(x["engine_off"] for x in c), ["0x139140", "0x514d70"])
+            self.assertEqual(sorted((x["engine_off"], x["severity"]) for x in c), [("0x139140", "MEDIA"), ("0x514d70", "ALTA")])
             self.assertTrue(any("orden real" in x["item"] for x in rep["missing_inventory"]))
             self.assertNotIn(t, (out / "compat_report.json").read_text())
+    def test_reanalyze_v1_report(self):
+        # a v1-shaped report (as produced before ENGINE_CALLS existed): recorder-like Orochi derivative, retail main
+        v1 = {"tool": "groove compat_analyze/1", "exefs_slots": ["main", "subsdk1", "main.npdm", "NOTE.txt"], "presumed_init_order": ["subsdk1"],
+              "files": {"atmosphere/contents/0100D9F01D474000": [{"path": "atmosphere/contents/0100D9F01D474000/romfs.off/x", "bytes": 1, "sha256": "0" * 64}]},
+              "patches": [], "conflicts": [], "summary": {"ALTA": 0, "MEDIA": 0, "BAJA": 0, "INFO": 0},
+              "modules": {"main": {"slot": "main", "sha256": "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e", "bytes": 1, "format": "NSO0",
+                                   "build_id": ca.BUILD_ID + "0" * 24, "engine_sites_changed": []},
+                          "subsdk1": {"slot": "subsdk1", "sha256": "1" * 64, "bytes": 1, "format": "NSO0", "module_name": None,
+                                      "hook_sites_high": ["0x50cba0", "0x514d70", "0x4d9dc0", "0x139140", "0x217960", "0x488940", "0x12dd60"] + [hex(o) for o in ca.ENGINE_CALLS if ca.ENGINE_CALLS[o].startswith("cue:")][:5],
+                                      "hook_sites_medium": [], "mount_names": ["grooverec"], "sd_paths": ["grooverec:/Orochi/groove-recorder-%llu.v2"],
+                                      "orochi": {"closest_public_commit": "84bfcec"}}}}
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t) / "old.json"; src.write_text(json.dumps(v1))
+            self.assertEqual(ca.main(["--reanalyze", str(src), "--out", str(Path(t) / "o")]), 0)
+            rep = json.loads((Path(t) / "o/compat_report.json").read_text())
+        self.assertEqual(rep["reanalysed_from"], "groove compat_analyze/1")
+        self.assertTrue(rep["modules"]["main"]["known"].startswith("original main"))
+        sev = {c["engine_off"]: c["severity"] for c in rep["conflicts"] if c["kind"] == "hooked_engine_call"}
+        self.assertEqual((sev["0x514d70"], sev["0x4d9dc0"], sev["0x139140"], sev["0x217960"]), ("ALTA", "ALTA", "MEDIA", "MEDIA"))
+        o = rep["modules"]["subsdk1"]["orochi"]
+        self.assertEqual(o["closest_public_commit"], "84bfcec"); self.assertIn("derivado", o["classification"])
+        self.assertTrue(rep["modules"]["subsdk1"]["recorder"])
+        info = json.dumps(rep["info"], ensure_ascii=False)
+        self.assertIn("NOTE.txt", info); self.assertIn("romfs.off", info); self.assertIn("0x12dd60", info)
+        self.assertNotIn("Remix 20", info)                                        # no dd58f3f semantics for a derivative
+        self.assertNotIn("subsdk1", [k for k in rep["modules"] if k == "NOTE.txt"])
     def test_rejections(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(ca.main([str(Path(t) / "nope"), "--out", str(Path(t) / "o1")]), 2)

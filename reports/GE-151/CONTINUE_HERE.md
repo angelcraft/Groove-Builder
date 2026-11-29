@@ -375,3 +375,15 @@ publicación de caché. No confundir el passthrough del dispatcher con rollback
 de ese intervalo. El máximo observado de 688 bytes en el ELF con callbacks
 sintéticos excluye funciones originales Runner/SDK y capacidad de pila por
 hilo. No se aprueba entregar un módulo instalable.
+
+### GE-152 t172u/t174u (Grok)
+
+- `COMPAT_USER_ANALYSIS.md` rev2. El Recorder del propietario (`subsdk1`) es un **fork** de Orochi y engancha las
+  cuatro direcciones (ALTA `wait`/`initSubScene`, MEDIA `startupBGM`/`hoop` y 24 cues). `main` retail sin
+  modificar, sin HoopDX. `compat_analyze --reanalyze`.
+- Repetido en `874f9e6` con el árbol de `stage_v0_diag_test.py` (PIN `1c019d2`, hashes iguales):
+  - T10 volátil 65/65, Retry y A→B→A incluidos (fase 6 en las tres vueltas);
+  - T10 persistente 65/65;
+  - `check_v0_arm64 --installed-registry` OK;
+  - `test_v0_loader` 4/4.
+- Pendiente de coordinar: orden de ranuras y reutilización de ids (§3b).
