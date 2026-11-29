@@ -343,3 +343,35 @@ Ninguna sesión física en esta revisión. El kit offline carece de árbol SD.
   `Foreign/*` en `b2int.py` (65/65 en ambos perfiles sobre `18c5ab1`), lista de inventario que falta.
 - `compat_analyze/2`: `--detail`, comparación con las 8 versiones de Orochi, símbolos Sail, `ENGINE_CALLS`,
   `missing_inventory`. §1 del análisis pendiente del resumen saneado del bloque `orochi` del informe.
+
+### Integración del Installer de GE-155 desde 1ec8779
+
+El par sintético RING/KAERU usa los IDs A/B admitidos por GE-155 y la versión
+1.2.0 para distinguir estos contenidos de los fixtures existentes. Uso en SD
+de pruebas únicamente. No migrar niveles existentes. Con el checkout limpio
+de GE-155 en 1c019d20d745ae097a40ecd0c57f51871cbfceaf ejecutar
+`python tools/stage_v0_diag_test.py /ruta/installer /ruta/nueva`.
+El resultado contiene el inventario externo que requiere diag-uninstall;
+pasar el subdirectorio sd al T10 volátil. Se eliminó el fallback que
+fabricaba la raíz diagnóstica al faltar. No generar engine.json.
+Paquetes .groove SHA-256 A bd70212d84c5c442d06ce0d3df6ff3f039057cf15cad4016ff35419130985ce4
+y B fb8e72aced4ef7065d3f1f46597ec00a25604f692cfb833efb3fc2413a70adf4.
+
+Installer real y cargador C++ de host: staging, compilación A/B/A, mutex,
+directorios internos, rechazo con lock o journal, recarga y retirada con
+inventario. GE-155 test_diag.py: 42 casos incluidos cortes y recuperación.
+Unicorn: check_v0_arm64.py acepta --installed-registry y contrasta ambos IDs
+del slots.json publicado. Esta compilación A/B/A no ejecuta las partidas.
+Grokki debe repetir los 65 casos T10 de cada perfil con main.img privado y
+devolver el resultado de Retry y A/B/A con este árbol. 65/65 en 1ec8779 es
+evidencia previa. El inventario saneado del fork Orochi sigue pendiente.
+
+En el loader fijado, Trampoline.cpp prepara backup antes de instalar.
+Hook.h (HookNInstr::installAtOffset) borra su estado ante Result fallido;
+RoModule.cpp (writeRo) comprueba mapeos/rango antes de memcpy y después
+llama a clearCache. No hay recuperación de excepción de CPU durante memcpy
+ni prueba de exclusión de ejecutores concurrentes entre escritura y
+publicación de caché. No confundir el passthrough del dispatcher con rollback
+de ese intervalo. El máximo observado de 688 bytes en el ELF con callbacks
+sintéticos excluye funciones originales Runner/SDK y capacidad de pila por
+hilo. No se aprueba entregar un módulo instalable.

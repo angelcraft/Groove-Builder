@@ -208,17 +208,8 @@ GTLM = b"GTLM 1\nstart 0\nresults exit\nX 0 RING 0x217960 -1\nX 480 RING 0x21796
 def sd_tree(kind, v0=True):
     """GE-155-installed tree (levels + slots.json + engine.json) plus the legacy stage files the test needs."""
     d = tempfile.mkdtemp(prefix="b2src-"); shutil.copytree(SDSRC, d, dirs_exist_ok=True)
-    if DIAG:
-        # Seed only the isolated root with synthetic validator fixtures.
-        tree=Path(d)/ROOT
-        if not tree.exists():
-            tree.mkdir()
-            sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
-            from make_v0_custom_remixes import generate
-            with tempfile.TemporaryDirectory() as tmp:
-                fixture=generate(Path(tmp)/"synthetic")/"loader-fixture"
-                shutil.copytree(fixture,tree,dirs_exist_ok=True)
-            (tree/"profile.txt").write_bytes(b"groove-diag/1\n")
+    if DIAG and not (Path(d)/ROOT/"profile.txt").is_file():
+        raise ValueError("Provide the SD tree staged by tools/stage_v0_diag_test.py")
     if not v0:
         for x in (f"{ROOT}/levels", f"{ROOT}/slots.json"): p = os.path.join(d, x); shutil.rmtree(p) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))
     if kind == "HT2":

@@ -2,7 +2,7 @@
 """Own synthetic validation kit, not a Switch installer; never creates engine.json."""
 from pathlib import Path
 import argparse,json,hashlib,zipfile
-IDS=('org.groovebuilder.v0.a.4c38ff8c-158a-48e3-bc61-d1a17efac6c8','org.groovebuilder.v0.b.3a503e65-932b-4716-aadc-774575d26ca2')
+IDS=('org.groovebuilder.e291e52f-c146-41b0-823e-40b9fccb1338','org.groovebuilder.2247d7d8-7f17-4a5f-8a47-be342e2f3844')
 TIMELINES=('first RING\nstart 0\nresults exit\nRING.hoop\nrest 2\nRING.hoop 2 0\nend 4\nfinish 6\n',
 'first KAERU\nstart 0\nresults exit\nKAERU.frog3\nrest 1\nKAERU.frog3\nend 4\nfinish 6\n')
 def generate(destination):
@@ -11,7 +11,7 @@ def generate(destination):
  destination.mkdir(parents=True)
  slots={'format':'groove-slots/1','capacity':2,'generation':0,'slots':[]}
  for i,(pid,text) in enumerate(zip(IDS,TIMELINES)):
-  m={'format':'groove-package/1','profile':'runtime','id':pid,'version':'1.0.0','title':'Custom Remix '+chr(65+i)+' (synthetic)','engine_min':'0.6.0','engine_contract':1,'adapter':'multi','timeline':{'format':'gtf','path':'timeline.gtf'},'required_capabilities':['timeline.gtf'],'results':'custom'}
+  m={'format':'groove-package/1','profile':'runtime','id':pid,'version':'1.2.0','title':'Custom Remix '+chr(65+i)+' (synthetic)','engine_min':'0.6.0','engine_contract':1,'adapter':'multi','timeline':{'format':'gtf','path':'timeline.gtf'},'required_capabilities':['timeline.gtf'],'results':'custom'}
   raw={'manifest.json':(json.dumps(m,sort_keys=True,separators=(',',':'))+'\n').encode(),'timeline.gtf':text.encode()}
   level=destination/'loader-fixture'/'levels'/pid;level.mkdir(parents=True)
   with zipfile.ZipFile(destination/('Custom-Remix-'+chr(65+i)+'.groove'),'w') as z:

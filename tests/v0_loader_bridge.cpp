@@ -12,3 +12,5 @@ static int probe(void*,const char* path){FILE* f=std::fopen(path,"rb");if(!f)ret
 // Test-only filesystem backend. Production needs native IO/type validation.
 extern "C" int load(){return loader.load({nullptr,read,probe},false);}
 extern "C" int compile(unsigned i){return loader.compile(i,tl);}
+// A new test process would start with a fresh generation history.
+extern "C" void reset_loader(){loader=Loader{};}

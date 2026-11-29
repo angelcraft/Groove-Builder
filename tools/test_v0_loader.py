@@ -1,7 +1,7 @@
 """Native C++ loader conformance against GE-155's pinned synthetic corpus.
 No ZIP parser in the native loader: archive-only attacks belong to GE-155.
 """
-import ctypes,json,os,subprocess,tempfile,unittest,zipfile
+import ctypes,json,os,subprocess,sys,tempfile,unittest,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 PIN='d3c971f3862bb6c16cfccd4009bcfb25e37319b6'
@@ -21,6 +21,7 @@ class NativeLoader(unittest.TestCase):
   cls.lib.timeline.argtypes=[ctypes.c_char_p,ctypes.c_uint,ctypes.c_int]
  @classmethod
  def tearDownClass(cls):cls.temp.cleanup()
+ def setUp(self):self.lib.reset_loader()
  def reg(self,obj):
   b=json.dumps(obj).encode();return self.lib.registry(b,len(b))
  def test_registry(self):
@@ -48,6 +49,43 @@ class NativeLoader(unittest.TestCase):
     if meta['category']=='manifest':self.assertEqual(self.lib.manifest(b,len(b)),0,name)
     else:
      m=json.loads(b);raw=z.read(m['timeline']['path']);self.assertEqual(self.lib.timeline(raw,len(raw),m['timeline']['format']=='gtf'),0,name)
+ def test_ge155_diagnostic_lifecycle(self):
+  from make_v0_custom_remixes import IDS, generate
+  from stage_v0_diag_test import PIN
+  import io,tarfile
+  root=self.dir/'diag-integration';root.mkdir()
+  archive=subprocess.check_output(['git','archive',PIN,'tools'],cwd=ROOT)
+  with tarfile.open(fileobj=io.BytesIO(archive)) as tf:tf.extractall(root/'installer',filter='data')
+  cli=[sys.executable,str(root/'installer/tools/groove_install.py'),'--json']
+  sd=root/'sd';sd.mkdir();inv=root/'inventory'
+  user=sd/'groove';user.mkdir();(user/'untouched').write_bytes(b'original')
+  packs=generate(root/'packages')
+  common=['--sd',str(sd),'--inventory-dir',str(inv)]
+  result=json.loads(subprocess.check_output(cli+['diag-install',*[str(packs/f'Custom-Remix-{s}.groove') for s in 'AB']]+common))
+  self.assertEqual([p['id'] for p in result['packages']],list(IDS))
+  tree=sd/'groove-diag';self.assertTrue((tree/'.installer.mutex').is_file())
+  self.assertEqual((tree/'profile.txt').read_bytes(),b'groove-diag/1\n')
+  self.assertFalse((tree/'engine.json').exists())
+  old=Path.cwd()
+  try:
+   os.chdir(tree)
+   for name in ('log','custom-saves'):Path(name).mkdir()
+   for slot in (0,1,0):
+    self.assertEqual(self.lib.load(),1)
+    self.assertEqual(self.lib.compile(slot),1)
+   gate=Path('.installer');gate.mkdir()
+   for name in ('lock','journal.json'):
+    flag=gate/name;flag.touch()
+    self.assertEqual(self.lib.load(),0)
+    self.assertEqual(self.lib.compile(0),0)
+    flag.unlink()
+    self.assertEqual(self.lib.load(),1)
+   gate.rmdir()
+   for name in ('log','custom-saves'):Path(name).rmdir()
+  finally:os.chdir(old)
+  subprocess.run(cli+['diag-uninstall','--inventory',result['inventory']]+common,check=True,stdout=subprocess.PIPE)
+  self.assertFalse(tree.exists())
+  self.assertEqual((user/'untouched').read_bytes(),b'original')
  def test_load_snapshots_and_gate(self):
   packs=sorted((self.fixtures/'valid').glob('*.groove'));selected=[]
   for p in packs:

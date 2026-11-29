@@ -71,7 +71,7 @@ class Module:
         assert u.reg_read(UC_ARM64_REG_SP)==sp
         for i in range(19,30):assert u.reg_read((UC_ARM64_REG_X29 if i==29 else UC_ARM64_REG_X19+(i-19)))==0xA0000000+i,(s,i)
         return u.reg_read(UC_ARM64_REG_X0)
-def verify(root):
+def verify(root, installed_registry=None):
     m=Module(root/'build/GrooveHT3.nss');backend=HEAP;slots=HEAP+0x1000;mp=HEAP+0x4000;c=HEAP+0x18000;intent=HEAP+0x19000
     ptrs=[CALLS+0x100+4*i for i in range(N)]
     m.put(backend,struct.pack('<'+'Q'*(9+N),GAME,CALLS,CALLS+4,*ptrs,0,0,0,0,0,0));assert m.call('groove_v0_bind',backend)==1
@@ -112,6 +112,15 @@ def verify(root):
     raw=json.dumps(registry).encode();source=HEAP+0x30000;dest=HEAP+0x50000
     m.put(source,raw);assert m.call(registry_symbol,source,len(raw),dest)==1
     assert struct.unpack('<II',m.read(dest,8))==(2,7)
+    if installed_registry is not None:
+        from make_v0_custom_remixes import IDS
+        staged=installed_registry.read_bytes()
+        assert 0<len(staged)<=16384
+        m.put(source,staged)
+        assert m.call(registry_symbol,source,len(staged),dest)==1
+        assert struct.unpack('<II',m.read(dest,8))==(2,2)
+        for index,sid in enumerate(IDS):
+            assert m.read(dest+8+97*index,97).split(b'\0')[0]==sid.encode()
     bad=b'{"format":"groove-slots/1","format":"groove-slots/1"}'
     m.put(source,bad);assert m.call(registry_symbol,source,len(bad),dest)==0
     # Independent Python encoder validates the retained native GSV1 decoder.
@@ -125,11 +134,11 @@ def verify(root):
     assert m.call('groove_v0_gsv_validate',gp,160,ip)==0
     return {'kind':'ge151-v0-final-elf-synthetic-execution' ,'grid_cells':tested,'native_delegations':m.calls[3],
       'original_once':True,'lr_sp_callee_saved_preserved':True,'launch_bits_restored':True,
-      'native_gsv1_decoder_executed':True,'native_registry_reader_executed':True,'observed_test_stack_bytes':STACK+0xF0000-m.lowsp,'transitive_native_stack_bound':False,
+      'native_gsv1_decoder_executed':True,'native_registry_reader_executed':True,'installed_registry_checked':installed_registry is not None,'observed_test_stack_bytes':STACK+0xF0000-m.lowsp,'transitive_native_stack_bound':False,
       'originals':'synthetic callbacks, not original game functions','horizon_services_executed':False,
       'switch_tested':False,'installable':False}
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('--output',type=Path);a=p.parse_args()
-    result=verify(a.build);text=json.dumps(result,indent=2)+'\n'
+    p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('--output',type=Path);p.add_argument('--installed-registry',type=Path);a=p.parse_args()
+    result=verify(a.build,a.installed_registry);text=json.dumps(result,indent=2)+'\n'
     if a.output:a.output.write_text(text)
     print(text,end='')
