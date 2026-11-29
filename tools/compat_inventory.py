@@ -9,7 +9,7 @@ Outputs (no file contents, only paths/sizes/SHA-256/offsets):
     NSO header convention) and overlaps with every address this engine hooks or patches
   - which subsdk slots are occupied
 Binaries are never copied or published by this tool."""
-import hashlib, json, os, struct, sys
+import hashlib, json, os, re, stat, struct, sys
 from pathlib import Path
 
 TITLE = "0100D9F01D474000"
@@ -42,9 +42,13 @@ def sha(p):
 def walk(root, rel):
     base = os.path.join(root, rel); out = []
     if not os.path.isdir(base): return out
-    for d, _, fs in os.walk(base):
+    for d, ds, fs in os.walk(base):
+        for n in ds + fs:
+            if os.path.islink(os.path.join(d, n)):
+                raise ValueError("link rejected in the SD copy: " + os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/"))
         for n in sorted(fs):
             p = os.path.join(d, n)
+            if not stat.S_ISREG(os.lstat(p).st_mode): raise ValueError("not a regular file: " + os.path.relpath(p, root).replace(os.sep, "/"))
             out.append({"path": os.path.relpath(p, root).replace(os.sep, "/"), "bytes": os.path.getsize(p), "sha256": sha(p)})
     return sorted(out, key=lambda e: e["path"])
 
@@ -82,7 +86,10 @@ def main(root, out=None):
     if not source.is_dir():raise ValueError("Expected a local copy of the SD directory")
     if out and Path(out).resolve().is_relative_to(source):
         raise ValueError("Write the report outside the SD copy")
-    rep = {"tool": "groove compat_inventory/1", "read_only_copy": os.path.abspath(root), "files": {}}
+    if not (source / f"atmosphere/contents/{TITLE}/exefs").is_dir():
+        raise ValueError(f"Incomplete copy: atmosphere/contents/{TITLE}/exefs missing")
+    rep = {"tool": "groove compat_inventory/1", "read_only_copy": "local copy (path omitted)", "verified_on_hardware": False,
+           "note": "inventory only; tools/compat_analyze.py extracts module hooks", "files": {}}
     for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "groove-diag", "Orochi"):
         rep["files"][rel] = walk(root, rel)
     exefs = os.path.join(root, f"atmosphere/contents/{TITLE}/exefs")
@@ -91,7 +98,8 @@ def main(root, out=None):
     for e in rep["files"]["atmosphere/exefs_patches"]:
         n = os.path.basename(e["path"]).upper()
         if not n.endswith(".IPS"): continue
-        item = {"path": e["path"], "build_match": n.startswith(BUILD[:16]) or n.startswith(BUILD)}
+        stem = n[:-4]
+        item = {"path": e["path"], "build_match": bool(re.fullmatch(r"[0-9A-F]{40,64}", stem)) and stem.rstrip("0") == BUILD.rstrip("0")}
         try:
             rngs = ips_ranges(open(os.path.join(root, e["path"]), "rb").read())
             item["records"] = [[hex(o - 0x100), s] for o, s in rngs]; item["overlaps_engine_sites"] = overlaps(rngs) if item["build_match"] else []

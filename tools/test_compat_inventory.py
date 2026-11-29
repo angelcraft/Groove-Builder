@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import json, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compat_inventory as ci
 
@@ -20,6 +20,17 @@ class CompatInventory(unittest.TestCase):
             ips = rep["ips"][0]; self.assertTrue(ips["build_match"])
             self.assertEqual([h["site"] for h in ips["overlaps_engine_sites"]], ["GetMessage"])
             self.assertEqual(len(rep["files"]["atmosphere/contents/0100D9F01D474000"]), 3)
+            self.assertNotIn(root, json.dumps(rep)); self.assertFalse(rep["verified_on_hardware"])
+            open(os.path.join(pd, ci.BUILD[:16] + ".ips"), "wb").write(b"PATCH" + rec + b"EOF")
+            with tempfile.TemporaryDirectory() as reports:
+                short = [i for i in ci.main(root, os.path.join(reports, "o.json"))["ips"] if i["path"].endswith(ci.BUILD[:16] + ".ips")]
+            self.assertFalse(short[0]["build_match"])          # GE-154: exact build id only
+            os.symlink("/etc", os.path.join(root, "atmosphere/exefs_patches/link"))
+            with tempfile.TemporaryDirectory() as reports, self.assertRaises(ValueError): ci.main(root, os.path.join(reports, "o.json"))
+    def test_incomplete_root(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as reports:
+            os.makedirs(os.path.join(root, "atmosphere"))
+            with self.assertRaises(ValueError): ci.main(root, os.path.join(reports, "o.json"))
     def test_malformed(self):
         with self.assertRaises(ValueError): ci.ips_ranges(b"NOPE")
         with self.assertRaises(ValueError): ci.ips_ranges(b"PATCH\x00\x01")

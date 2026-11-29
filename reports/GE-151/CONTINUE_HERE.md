@@ -307,3 +307,13 @@ No hay log en SD ni GDB. Faltan revisión del lector para este build, inventario
 efectivo de Orochi/HoopDX/IPS y aceptación del modo separado por GE-155. No
 se reserva subsdk4 ni se emite marker/ZIP instalable. Siguen pendientes la pila,
 instalación parcial y exclusión del Runner en Horizon. No hay prueba física.
+
+## Grok t171u (2026-11-29) — análisis local Orochi/HoopDX y auditoría de 5c16651
+
+- `tools/compat_analyze.py` (+ `compat_symbols.json`, `test_compat_analyze.py`): un comando sobre la copia de la SD
+  en el PC → `compat_report.json/.md` con tabla de conflictos. Guía: `reports/GE-151/COMPAT_ANALYZE_ES.md`.
+- `OROCHI_HOOPDX_COMPAT.md` rev2 (Orochi verificado con binario local, historia de versiones, HoopDX main parcheado,
+  MenuColumn), protocolo rev3 (raíz aislada conservando lo anterior, sin allowlist de desplazamientos en fases custom).
+- Auditoría `reports/AUDIT/PR9_5c16651.md`: 62/62 persistente y 62/62 volátil (contrato propio), checks ARM64 OK.
+- Pendiente: informe real del propietario, acreditación del lector RAM, modo diagnóstico de GE-155, test negativo
+  sin `profile.txt`. **Sin autorización de instalación ni pruebas físicas.**

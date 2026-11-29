@@ -1,11 +1,14 @@
 # Protocolo de validación física reversible — Groove Engine (Custom Remixes A/B)
 
-**Estado: BORRADOR rev2. NO EJECUTAR.** Requiere autorización explícita del propietario (todavía no concedida) y
+**Estado: BORRADOR rev3. NO EJECUTAR.** Requiere autorización explícita del propietario (todavía no concedida) y
 aprobación de GE-154. Lo prepara Grok (auditor GE-152).
 - La rev2 aplica GE-154 #5 7245554161 / #9 7245553760 y la instrucción del propietario de **preservar los niveles,
   guardados y archivos Groove que ya existen en su Switch**.
 - Se basa en `bd8a5be` (Codex), que ya cambió la fase 1 al registro RAM de `--observe-only`. Esta revisión conserva
   ese cambio en §4.
+- rev3 (Grok, GE-154 #5 7248355567, sobre `5c16651`): raíz aislada obligatoria **conservando** lo anterior (§0.3),
+  sin allowlist de desplazamientos en las fases custom (§1, §6, §9.6) y análisis de módulos con
+  `tools/compat_analyze.py` en la fase 1a. El protocolo de restauración selectiva (§9) no cambia de espíritu.
 - No contiene recursos propietarios ni binarios.
 
 ## 0. Principios
@@ -22,6 +25,10 @@ aprobación de GE-154. Lo prepara Grok (auditor GE-152).
    `sd:/groove-diag/`. El contrato dedicado de GE-155 está en DIAG_INSTALLER_CONTRACT.md.
    Si Installer no soporta ese modo, quedan bloqueadas las fases activas. No usar
    la raíz del propietario como alternativa.
+   - Si ya existe `sd:/groove-diag/` (de una prueba anterior), **no** se borra, vacía ni reutiliza: se copia al PC,
+     se inventaría con hash y se para hasta que el propietario decida. Lo mismo para cualquier archivo previo del
+     propietario: se conserva siempre.
+   - `sd:/groove/` del propietario queda fuera de las fases activas: cualquier cambio allí es hallazgo y aborto.
 4. **Sin marcadores ni capacidades fabricadas.**
    - No se escribe `engine.json` a mano.
    - El perfil de diagnóstico debe declararse como tal: sin marker de producción, sin progreso persistente, sin
@@ -54,6 +61,10 @@ Con el juego cerrado, generar `baseline/` en el PC:
   3. El resultado es `volatile-allowlist.txt`: rutas y, para la partida, desplazamientos de bytes que cambian en
      uso normal.
   - Sin esta lista no hay forma de distinguir el progreso normal de un cambio causado por la prueba.
+  - **Alcance (rev3, GE-154):** la allowlist sólo sirve para las fases sin sesión custom (0, 1, 2 y la fase 0 de
+    control tras el rollback) y sólo para rutas ajenas al juego Groove (p. ej. `sdmc:/Orochi/log.txt`). En las fases
+    custom (3 y 4) **no** se aceptan cambios de progreso nativo por estar en la lista de desplazamientos: cualquier
+    cambio en la partida nativa, en un archivo de guardado o en `sd:/groove/` es hallazgo y aborto.
 
 ## 2. Registros por fase
 
@@ -82,7 +93,10 @@ Con los mods existentes y sin módulo nuevo:
   - Un fallo de firma en el motor también retorna sin instalar el antiguo hook log-only.
 - **1a (permitida en cuanto se autorice):** observación externa sin módulo nuevo.
   - Leer en el PC, sin escribir nada, el inventario I1/I2/I4.
-  - Ejecutar `tools/compat_inventory.py` sobre la **copia** del PC.
+  - Ejecutar sobre la **copia** del PC, con un único comando, `tools/compat_analyze.py <copia> --out <carpeta nueva>`
+    (opcional `--reference-main <main original>`). Extrae hooks de `subsdk*`, identifica Orochi, analiza IPS/pchtxt
+    y cruza todo con los sitios del motor (`COMPAT_ANALYZE_ES.md`). Se envía sólo `compat_report.json`/`.md`.
+  - `tools/compat_inventory.py` queda como inventario mínimo (rutas, tamaños, hashes, IPS).
   - Hacer el análisis estático de `OROCHI_HOOPDX_COMPAT.md` §7.
   - No se carga ningún binario nuevo.
 - **1b (condicional):** perfil `--observe-only` de Codex (`bd8a5be`, `engine/src/observe.cpp`).
@@ -161,7 +175,7 @@ Con los mods existentes y sin módulo nuevo:
 **Pasa si:**
 - no hay `SAFE STOP` ni crash reports;
 - no aparece "native REMIX_21" durante la sesión;
-- la partida JKSV es idéntica byte a byte salvo `volatile-allowlist`;
+- la partida JKSV es idéntica byte a byte, **sin** aplicar la allowlist de desplazamientos (rev3);
 - no hay escrituras GSV en el perfil de diagnóstico;
 - `sd:/groove/` del propietario no cambia (raíz aislada).
 
@@ -210,6 +224,8 @@ Ejecutar §9 y repetir la fase 0. El resultado debe ser igual que la línea base
    - Se exporta con JKSV y se compara byte a byte con la exportación previa a la primera fase con módulo.
    - **Sólo si cambió** fuera de `volatile-allowlist` se restaura la exportación de P0 con JKSV → Restore. Antes se
      conservan ambas versiones en el PC.
+   - Si cambió durante una fase custom (3/4), el cambio ya es hallazgo aunque caiga en la allowlist; se registra y
+     se restaura igual (rev3).
    - Si no cambió, no se restaura nada.
 7. **Verificación final.**
    - Nuevo inventario I1–I5 tras el reinicio y la fase 0 de control.
@@ -220,11 +236,13 @@ Ejecutar §9 y repetir la fase 0. El resultado debe ser igual que la línea base
 ## 10. Bloqueos antes de autorizar
 
 - ~~B1/B2~~: corregidos en `bd8a5be` y verificados en emulación (`reports/AUDIT/PR9_bd8a5be.md`).
-- Lector acreditado del registro RAM de observe-only (§4), o aceptar sólo la observación externa.
-- Perfil de diagnóstico explícito con raíz aislada y modo de instalación sin marker de producción
-  (Codex + GE-155).
+- Lector acreditado del registro RAM de observe-only (§4), o aceptar sólo la observación externa. Codex propuso
+  `tools/read_observe_result.py` en `5c16651` (lectura por red, sólo `peek`): pendiente de revisión GE-154.
+- Perfil de diagnóstico con raíz aislada: hecho en el motor (`5c16651`, verificado por Grok: el ELF volátil sólo
+  contiene rutas `ht3sd:/groove-diag/…` y exige `profile.txt`). Falta el modo de instalación de GE-155
+  (`DIAG_INSTALLER_CONTRACT.md`).
 - `OROCHI_HOOPDX_COMPAT.md`:
-  - inventario real de sólo lectura del exefs;
+  - inventario real de sólo lectura del exefs con `tools/compat_analyze.py` sobre la copia del PC;
   - hooks de HoopDX (desconocidos);
   - versión efectiva de Orochi.
 - syncDirectory, tx-ID entre reinicios, exclusión multinúcleo, join Horizon y pila transitiva.

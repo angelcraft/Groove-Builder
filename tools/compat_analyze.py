@@ -1,0 +1,825 @@
+#!/usr/bin/env python3
+"""Groove Engine compatibility analysis of a LOCAL COPY of the user's SD (read-only, offline).
+
+    python tools/compat_analyze.py <copia-SD> --out <carpeta-nueva-fuera-de-la-copia> [--reference-main <main original>]
+
+Never connects to a Switch, never writes inside the copy, never copies module bytes into the report.
+Outputs <out>/compat_report.json (sanitized: relative paths, sizes, SHA-256, build IDs, offsets, module names,
+mod path strings) and <out>/compat_report.md (conflict table with severity).
+Everything it says is static analysis: "verified" fields stay False until hardware evidence exists.
+Requires Python >= 3.9; no third-party packages (pure-Python LZ4 block decoder)."""
+from __future__ import annotations
+import argparse, hashlib, json, os, re, stat, struct, sys
+from pathlib import Path
+
+TOOL = "groove compat_analyze/1"
+TITLE = "0100D9F01D474000"
+BUILD_ID = "03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8"   # 20-byte GNU build id of main 03FF4A3B
+MAIN_TEXT_END = 0xA67000                             # main .text size (segment 0)
+MAIN_IMAGE_END = 0x1300000
+ENVELOPE = 16                                        # bytes a Hakkun trampoline may overwrite (B or LDR/BR/.quad)
+MAX_FILE = 128 << 20
+MAX_FILES = 20000
+
+# ----------------------------------------------------------------------------------------------- engine sites
+# kind: hook = we install a trampoline there; patch = we rewrite one instruction; call = we call it;
+#       behav = behaviour we depend on (other module changing it changes our decisions); data = we read/patch data.
+# words = first two instruction words of the ORIGINAL main (same data as engine/src/sigs.hpp, already public).
+def S(name, off, cat, kind, w0=None, w1=None, size=ENVELOPE):
+    return {"name": name, "off": off, "cat": cat, "kind": kind, "words": (w0, w1) if w0 is not None else None, "size": size}
+ENGINE_SITES = [
+    S("HT2Ctor", 0x428D70, "HT2/HT3", "hook", 0xA9BC7BFD, 0xF9000BF7), S("HT2Worker", 0x428EF0, "HT2/HT3", "hook", 0xA9BD7BFD, 0xA90157F6),
+    S("HT2Dtor", 0x4290F0, "destructor", "hook", 0xA9BE7BFD, 0xF9000BF3),
+    S("R21Ctor", 0x4202C0, "Custom Remix host", "hook", 0xA9BC7BFD, 0xF9000BF7), S("R21Worker", 0x420720, "Custom Remix host", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    S("R21Dtor", 0x4207F0, "destructor", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    S("destroyPending (H-B2)", 0x5096F0, "B2 boundary", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("destroyPending caller (LR 0x50A060)", 0x50A05C, "B2 boundary", "behav", size=4),
+    S("~SceneMgr", 0x509640, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3),
+    S("seqDel0", 0x2AB5F0, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3), S("seqDel1", 0x2ABA50, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3),
+    S("seqDel2", 0x2ABEB0, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3), S("seqDel3", 0x2AC310, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3),
+    S("seqDel4", 0x2AC750, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3),
+    S("ht2Deleting", 0x4291A0, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3), S("ht2Thunk2978", 0x4291D0, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("ht2Thunk2990", 0x429200, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4), S("ht2Thunk29B0", 0x429230, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("ht2Thunk2C78", 0x429260, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("r21Deleting", 0x420C40, "tripwire", "hook", 0xA9BE7BFD, 0xF9000BF3), S("r21Thunk2978", 0x420C70, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("r21Thunk2990", 0x420CA0, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4), S("r21Thunk29B0", 0x420CD0, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("r21Thunk3548", 0x420D00, "tripwire", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("signal", 0x4DFC70, "B2 boundary", "call", 0x91002000, 0x141618FF), S("join", 0x4DFB60, "B2 boundary", "call", 0xF940E408, 0xB40001C8),
+    S("mapInit", 0x1CD9A0, "Custom Remix slots", "hook", 0xD10203FF, 0xA9027BFD), S("mapDtor", 0x1CE200, "Custom Remix slots", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("confirm", 0x1D2CC0, "Custom Remix slots", "hook", 0xA9BB7BFD, 0xF9000BF9), S("mapCell", 0x1CBCA0, "Custom Remix slots", "hook", 0x69412408, 0xD0005E6B),
+    S("reverse", 0x1CD4E0, "Custom Remix slots", "hook", 0xD10183FF, 0xA9027BFD), S("cellState", 0x1CC420, "Custom Remix slots", "hook", 0xA9BF7BFD, 0x910003FD),
+    S("saveState", 0x3F70, "Custom Remix slots", "hook", 0x7100083F, 0x54000140), S("launch", 0x1D3130, "Custom Remix slots", "hook", 0xD101C3FF, 0xA9027BFD),
+    S("beginPlay", 0x48B0, "Custom Remix slots", "hook", 0x8B21C408, 0x7100043F), S("campaignA", 0x4A30, "Custom Remix slots", "hook", 0x396ECC08, 0x71018D1F),
+    S("campaignB", 0x4A70, "Custom Remix slots", "hook", 0x396ED008, 0x71018D1F), S("setSel", 0x4890, "Custom Remix slots", "hook", 0x8B21C008, 0x392E6102),
+    S("getSel", 0x4860, "Custom Remix slots", "hook", 0x8B21C008, 0x39EE6109),
+    S("initGameplay", 0x137050, "InitGameplay", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    S("commit", 0x1D39D0, "Custom Remix slots", "hook", 0xA9BC7BFD, 0xA9015FF8), S("mapReturn", 0x1D38A0, "Custom Remix slots", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    S("writeSave", 0x3D60, "Custom Remix slots", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("perfectSite (BL)", 0x206A54, "Custom Remix slots", "patch", 0x97F7F09B, 0xF95D52A8, size=4),
+    S("perfectCtor", 0x2064A0, "Custom Remix slots", "hook", 0xD101C3FF, 0xA9017BFD), S("perfectTarget", 0x2CC0, "Custom Remix slots", "call", 0xA9BF7BFD, 0x910003FD),
+    S("setNextScene (scene request)", 0x509570, "scene request / retry", "call", 0xB9001801, 0xF9001002),
+    S("native Retry handler", 0x133024, "scene request / retry", "behav", 0x90007BB4, 0x9117C294),
+    S("GetMessage (title hook)", 0x4EFE80, "cosmetic/title", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    S("ringTypeEntry", 0x216530, "cosmetic/HT3 bg", "hook", 0xF0005C08, 0x52800309),
+    S("cachedName", 0x2BD0, "cosmetic/title", "hook", 0x7100081F, 0x54000220), S("stashName", 0x206D00, "cosmetic/title", "hook", 0xA9BE7BFD, 0xA9014FF4),
+    S("prologueCtor", 0x206DE0, "cosmetic/title", "hook", 0xA9BC7BFD, 0xA9015FF8), S("mapInfo", 0x1D0130, "cosmetic/map panel", "hook", 0xA9BB7BFD, 0xA90167FA),
+    S("loadComplete", 0x504720, "cosmetic", "hook", 0xA9BE7BFD, 0xA9014FF4), S("layoutBake", 0x4F40A0, "cosmetic", "hook", 0xA9BB7BFD, 0xF9000BF9),
+    S("mulColor", 0x4F3480, "cosmetic", "hook", 0xA9BD7BFD, 0xF9000BF5),
+    # data the engine reads (static patches here change our decisions)
+    S("kGrid world0 col9 rows0-1 (Custom Remix A/B cells)", 0xAE07B8 + 9 * 0x28, "Custom Remix slots", "data", size=16),
+    S("kGrid world1 col9 (legacy IPS cells)", 0xAE07B8 + 0x1E0 + 9 * 0x28, "legacy", "data", size=40),
+    S("kGrid (rest of 3x12x5 grid)", 0xAE07B8, "Custom Remix slots", "data", size=0x5A0),
+    S("HT2 thread vtable", 0xD4D450, "HT2/HT3", "data", size=8), S("R21 thread vtable", 0xD4D030, "Custom Remix host", "data", size=8),
+    S("R21 scene names", 0xD4CF70, "Custom Remix host", "data", size=24 * 8),
+]
+CRITICAL_CATS = {"HT2/HT3", "Custom Remix host", "B2 boundary", "destructor", "tripwire", "Custom Remix slots", "InitGameplay", "scene request / retry"}
+OUR_MOUNT = "ht3sd"
+OUR_SD_ROOTS = ("groove/", "groove-diag/")
+
+# ----------------------------------------------------------------------------------------------- known third parties
+# Orochi (iestyn129/Orochi, MIT, no binary releases): active hook sets per public commit (offsets only).
+OROCHI_VERSIONS = [
+    ("dd58f3f", "2026-11-03", {0x50CBA0, 0x509E10, 0x4EFE80, 0x416220}, ["_ZN12StageFactory6createEjyjjjjj"]),
+    ("abbd95f", "2026-08-11", {0x50CBA0, 0x509E10, 0x4EFE80, 0x416220, 0x4169C0}, ["_ZN12StageFactory6createEjyjjjjj"]),
+    ("f8c4bc8", "2026-08-09", {0x50CBA0, 0x509E10, 0x4EFE80, 0x416220, 0x1434E0, 0x158A00, 0x161D40, 0x1A9920, 0x1D8B60, 0x216530,
+                               0x224790, 0x4169C0, 0x416DF4, 0x418020, 0x418500, 0x418AE0, 0x4194D0, 0x41A020, 0x41B8F0, 0x41DCE0,
+                               0x41E770, 0x41F050, 0x41F084}, ["_ZN12StageFactory6createEjyjjjjj"]),
+    ("ee11c56", "2026-08-08", {0x50CBA0, 0x509E10, 0x4EFE80, 0x1434E0, 0x158A00, 0x161D40, 0x1A9920, 0x1D8B60, 0x216530, 0x224790,
+                               0x416DF4, 0x418020, 0x418500, 0x418AE0, 0x4194D0, 0x41A020, 0x41B8F0, 0x41DCE0, 0x41E770, 0x41F050,
+                               0x41F084}, ["_ZN12StageFactory6createEjyjjjjj"]),
+    ("ddf2c47", "2026-07-30", {0x50CBA0, 0x509E10, 0x4EFE80, 0x418020, 0x418500, 0x418AE0, 0x4194D0, 0x41A020, 0x41B8F0, 0x41DCE0,
+                               0x41E770}, ["_ZN12StageFactory6createEjyjjjjj", "_ZN5Graph7startupEPKc17FilePartitionTypePv"]),
+    ("2783897", "2026-07-17", {0x50CBA0, 0x509E10, 0x418020, 0x418500, 0x418AE0, 0x4194D0, 0x41A020, 0x41B8F0, 0x41DCE0, 0x41E770}, []),
+    ("fe8cb01", "2026-07-11", {0x50CBA0, 0x509E10, 0x41757C, 0x417580, 0x4179C0, 0x418020, 0x418500, 0x418AE0, 0x4194D0, 0x41A020,
+                               0x41B8F0, 0x41DCE0, 0x41E770, 0x41F1A0, 0x41F1A4}, []),
+    ("84bfcec", "2026-07-10", {0x50CBA0, 0x509E10}, []),
+]
+OROCHI_STRINGS = ("Orochi", "=== Orochi Initialised! ===")
+# Known symbol -> main offset (only symbols seen in public mods; extend when resolved).
+KNOWN_SYMBOLS = {"_ZN12StageFactory6createEjyjjjjj": 0x488940}
+
+def _load_symbol_map():
+    """Names -> main offsets (Orochi public syms, MIT; see compat_symbols.json). Missing file -> KNOWN_SYMBOLS only."""
+    out = dict(KNOWN_SYMBOLS)
+    try:
+        doc = json.loads((Path(__file__).resolve().parent / "compat_symbols.json").read_text("utf-8"))
+        if doc.get("build") == BUILD_ID:
+            out.update({k: int(v, 16) for k, v in doc["symbols"].items()})
+    except (OSError, ValueError, KeyError):
+        pass
+    return out
+
+SYMBOL_MAP = _load_symbol_map()
+
+def murmur3_32(data: bytes, seed=0):
+    """MurmurHash3 x86_32 (Sail hashMurmur: symbol lookups without debug info use this u32 of the mangled name)."""
+    c1, c2, M = 0xCC9E2D51, 0x1B873593, 0xFFFFFFFF
+    h, n = seed, len(data) // 4
+    rotl = lambda x, r: ((x << r) | (x >> (32 - r))) & M
+    for i in range(n):
+        k = struct.unpack_from("<I", data, i * 4)[0]
+        k = rotl((k * c1) & M, 15) * c2 & M
+        h = (rotl(h ^ k, 13) * 5 + 0xE6546B64) & M
+    t, k = data[n * 4:], 0
+    if len(t) == 3: k ^= t[2] << 16
+    if len(t) >= 2: k ^= t[1] << 8
+    if len(t) >= 1:
+        k ^= t[0]; k = rotl((k * c1) & M, 15) * c2 & M; h ^= k
+    h ^= len(data)
+    h ^= h >> 16; h = (h * 0x85EBCA6B) & M; h ^= h >> 13; h = (h * 0xC2B2AE35) & M; h ^= h >> 16
+    return h
+
+def symbol_offset(name):
+    """Offset for a mangled name: known map, or Ghidra-style FUN_71xxxxxxxx/STUB_71xxxxxxxx in the name."""
+    if name in SYMBOL_MAP: return SYMBOL_MAP[name]
+    m = re.search(r"(?:FUN|STUB)_71([0-9A-Fa-f]{8})", name)
+    return int(m.group(1), 16) if m else None
+# HoopDX historical builds are full patched `exefs/main` files (HoopDX v0.1-v0.7, private user builds).
+# Hashes of the NSO files and the main ranges they change vs the original main (offsets only, no bytes).
+HOOPDX_MAIN_RANGES = [(0x4296CC, 0x42B25C, "HT2 (Hoop Trundling 2) script region"), (0xA66C50, 0xA66E50, "code cave at end of .text")]
+KNOWN_MAINS = {
+    "30d5f1cedf829ac51e4eaaa44bb6c72669c180cb102f6e02bd4a24d47313533f": ("original main 03FF4A3B (copy used by HoopDX v0.1 BASE)", []),
+    "121c1aa371c825edc535db3c19721aff68489ae8ea6c0235a0e5b76537c67cd1": ("HoopDX v0.1 preset / v0.4 restore", [HOOPDX_MAIN_RANGES[1]]),
+    "954b27739060578b8d5db0a0c9c15401e160d8e7433a7ca29c8a423b9f955067": ("HoopDX v0.4 A (57 originals, guard)", HOOPDX_MAIN_RANGES),
+    "8830356226446414949d123000a8560eb9bb87e670d8d4cef52a22b57f59db95": ("HoopDX v0.4 B (final, no abort)", HOOPDX_MAIN_RANGES),
+    "08f7263167f4fe3e0e962b4b08a6b398baf75f53abcdb6e2e5f0271af4612c18": ("HoopDX v0.5", HOOPDX_MAIN_RANGES),
+    "320082186e91269f24bb2ff66e8f5b1966e6babe43fd2c89376e2fcd2fc41f73": ("HoopDX v0.6", HOOPDX_MAIN_RANGES),
+    "2db1421d7d64c5a3ea718fff9146136d68f9bf2d3de5dfbf7e09b8c8797f25d8": ("HoopDX v0.7 test (skip basic beat 218)", HOOPDX_MAIN_RANGES),
+}
+# Groove-family research modules whose public source is in this repo (main branch `source/`).
+GROOVE_RESEARCH_SITES = [
+    ("Hoop3/MenuColumn text patch (BL rewrite -> title)", 0x1D0204, 4), ("Hoop3/MenuColumn text patch (BL rewrite -> instruction)", 0x1D0240, 4),
+    ("MenuColumn candidate hook navigate", 0x1D2800, ENVELOPE), ("MenuColumn candidate hook gate", 0x1CC420, ENVELOPE),
+    ("MenuColumn candidate hook refresh", 0x1CC190, ENVELOPE), ("MenuColumn candidate hook save cursor", 0x4890, ENVELOPE),
+]
+RISKY_IMPORTS = {
+    "thread": ("CreateThread", "StartThread"), "tls": ("AllocateTlsSlot", "SetTlsValue", "GetTlsValue"),
+    "heap": ("malloc", "_Znwm", "_Znam", "aligned_alloc", "SetMemoryHeapSize", "InitializeAllocator", "StandardAllocator"),
+    "fs": ("MountSdCard", "MountSdCardForDebug", "OpenFile", "CreateFile", "CreateDirectory", "WriteFile", "DeleteFile", "RenameFile", "Commit"),
+    "hid/input": ("hid",), "socket/net": ("socket", "nifm", "Socket"),
+}
+SVC_NAMES = {0x01: "SetHeapSize", 0x02: "SetMemoryPermission", 0x04: "MapMemory", 0x05: "UnmapMemory", 0x06: "QueryMemory", 0x08: "CreateThread",
+             0x09: "StartThread", 0x0B: "SleepThread", 0x13: "MapSharedMemory", 0x15: "CreateTransferMemory", 0x16: "CloseHandle",
+             0x1A: "ArbitrateLock", 0x1B: "ArbitrateUnlock", 0x21: "SendSyncRequest", 0x26: "Break", 0x27: "OutputDebugString",
+             0x29: "GetInfo", 0x4B: "CreateCodeMemory", 0x4C: "ControlCodeMemory", 0x73: "SetProcessMemoryPermission",
+             0x77: "MapProcessCodeMemory", 0x78: "UnmapProcessCodeMemory"}
+
+# ----------------------------------------------------------------------------------------------- safe filesystem
+class InputError(ValueError): pass
+
+def _is_link(p: Path) -> bool:
+    try: st = os.lstat(p)
+    except OSError: return False
+    if stat.S_ISLNK(st.st_mode): return True
+    attrs = getattr(st, "st_file_attributes", 0)            # Windows reparse points / junctions
+    return bool(attrs & 0x400)
+
+def safe_walk(root: Path, rel: str):
+    """Yield (relative posix path, Path) of regular files; refuse links/reparse points/devices/oversize."""
+    base = root / rel
+    if not base.exists(): return
+    if _is_link(base): raise InputError("enlace/reparse point rechazado: " + rel)
+    count = 0
+    for d, dirs, files in os.walk(base, followlinks=False):
+        dp = Path(d)
+        for n in list(dirs):
+            if _is_link(dp / n): raise InputError("enlace/reparse point rechazado: " + (dp / n).relative_to(root).as_posix())
+        dirs.sort()
+        for n in sorted(files):
+            p = dp / n; relp = p.relative_to(root).as_posix()
+            if _is_link(p): raise InputError("enlace/reparse point rechazado: " + relp)
+            st = os.lstat(p)
+            if not stat.S_ISREG(st.st_mode): raise InputError("entrada no regular rechazada: " + relp)
+            if st.st_size > MAX_FILE: raise InputError("archivo demasiado grande: " + relp)
+            count += 1
+            if count > MAX_FILES: raise InputError("demasiados archivos bajo " + rel)
+            yield relp, p
+
+def sha256(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""): h.update(c)
+    return h.hexdigest()
+
+def validate_root(root: Path) -> Path:
+    if not root.exists() or not root.is_dir(): raise InputError("la copia no existe o no es una carpeta")
+    if _is_link(root): raise InputError("la raíz de la copia es un enlace")
+    exefs = root / "atmosphere" / "contents" / TITLE / "exefs"
+    for p in (root / "atmosphere", root / "atmosphere" / "contents", root / "atmosphere" / "contents" / TITLE, exefs):
+        if _is_link(p): raise InputError("enlace rechazado en " + p.relative_to(root).as_posix())
+    if not exefs.is_dir():
+        raise InputError("copia incompleta: falta atmosphere/contents/%s/exefs (copia la carpeta completa, sin modificarla)" % TITLE)
+    return root.resolve()
+
+def check_output(out: Path, inputs):
+    o = out.resolve()
+    for i in inputs:
+        if i is None: continue
+        i = Path(i).resolve()
+        if o == i or i in o.parents: raise InputError("la salida debe estar FUERA de la copia analizada")
+    if o.exists() and any(o.iterdir()): raise InputError("la carpeta de salida ya existe y no está vacía")
+    return o
+
+# ----------------------------------------------------------------------------------------------- binary formats
+def lz4_block_decompress(src: bytes, size: int) -> bytes:
+    out = bytearray(); i = 0; n = len(src)
+    while i < n:
+        tok = src[i]; i += 1
+        lit = tok >> 4
+        if lit == 15:
+            while True:
+                if i >= n: raise ValueError("LZ4 truncado")
+                b = src[i]; i += 1; lit += b
+                if b != 255: break
+        if i + lit > n: raise ValueError("LZ4 literales truncados")
+        out += src[i:i + lit]; i += lit
+        if i >= n: break
+        if i + 2 > n: raise ValueError("LZ4 offset truncado")
+        off = src[i] | (src[i + 1] << 8); i += 2
+        if off == 0 or off > len(out): raise ValueError("LZ4 offset inválido")
+        ml = (tok & 15) + 4
+        if (tok & 15) == 15:
+            while True:
+                if i >= n: raise ValueError("LZ4 truncado")
+                b = src[i]; i += 1; ml += b
+                if b != 255: break
+        start = len(out) - off
+        if off >= ml: out += out[start:start + ml]
+        else:
+            chunk = bytes(out[start:])
+            out += (chunk * (ml // off + 1))[:ml]
+        if len(out) > size: raise ValueError("LZ4 excede el tamaño declarado")
+    if len(out) != size: raise ValueError("LZ4 tamaño final distinto")
+    return bytes(out)
+
+class Image:
+    """Flat module image: segments [(name, vaddr, bytes)], build id, format."""
+    def __init__(self, fmt, segs, build_id, notes=None):
+        self.fmt, self.segs, self.build_id, self.notes = fmt, segs, build_id, notes or []
+        end = max(v + len(b) for _, v, b in segs) if segs else 0
+        self.mem = bytearray(end)
+        for _, v, b in segs: self.mem[v:v + len(b)] = b
+    def seg(self, name):
+        for s in self.segs:
+            if s[0] == name: return s
+        return None
+    def u32(self, a): return struct.unpack_from("<I", self.mem, a)[0] if 0 <= a <= len(self.mem) - 4 else None
+    def u64(self, a): return struct.unpack_from("<Q", self.mem, a)[0] if 0 <= a <= len(self.mem) - 8 else None
+
+def load_nso(data: bytes) -> Image:
+    if len(data) < 0x100 or data[:4] != b"NSO0": raise ValueError("no es NSO0")
+    flags = struct.unpack_from("<I", data, 0xC)[0]; segs = []; notes = []
+    for i, name in enumerate(("text", "rodata", "data")):
+        fo, mo, sz = struct.unpack_from("<III", data, 0x10 + i * 0x10)
+        csz = struct.unpack_from("<I", data, 0x60 + i * 4)[0]
+        if sz > MAX_FILE or fo + (csz if flags & (1 << i) else sz) > len(data): raise ValueError("segmento NSO fuera de rango")
+        raw = data[fo:fo + csz] if flags & (1 << i) else data[fo:fo + sz]
+        b = lz4_block_decompress(raw, sz) if flags & (1 << i) else raw
+        if flags & (8 << i):
+            want = data[0xA0 + i * 0x20:0xC0 + i * 0x20]
+            if hashlib.sha256(b).digest() != want: raise ValueError("hash de segmento NSO no coincide")
+            notes.append(name + " hash OK")
+        segs.append((name, mo, b))
+    return Image("NSO0", segs, data[0x40:0x60].hex().upper(), notes)
+
+def load_elf(data: bytes) -> Image:
+    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1: raise ValueError("no es ELF64 LE")
+    phoff, = struct.unpack_from("<Q", data, 0x20); phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    segs = []
+    for k in range(phnum):
+        t, fl, off, va, _, fsz, msz = struct.unpack_from("<IIQQQQQ", data, phoff + k * phentsize)
+        if t == 1:
+            if off + fsz > len(data) or msz > MAX_FILE: raise ValueError("segmento ELF fuera de rango")
+            name = "text" if fl & 1 else ("data" if fl & 2 else "rodata")
+            segs.append((name, va, data[off:off + fsz] + bytes(msz - fsz)))
+    return Image("ELF", segs, "")
+
+def load_module(p: Path) -> Image:
+    data = p.read_bytes()
+    if data[:4] == b"NSO0": return load_nso(data)
+    if data[:4] == b"\x7fELF": return load_elf(data)
+    raise ValueError("formato desconocido (ni NSO0 ni ELF)")
+
+def load_reference_main(p: Path) -> bytes:
+    data = p.read_bytes()
+    if data[:4] in (b"NSO0", b"\x7fELF"): return bytes((load_nso if data[:4] == b"NSO0" else load_elf)(data).mem)
+    return data  # flat decompressed image
+
+def build_id_matches(hexid: str) -> bool:
+    a = hexid.upper().rstrip("0"); b = BUILD_ID.upper().rstrip("0")
+    return a == b
+
+# ----------------------------------------------------------------------------------------------- module analysis
+def module_name(img: Image):
+    ro = img.seg("rodata")
+    if not ro: return None
+    b = ro[2]
+    if len(b) >= 8:
+        zero, ln = struct.unpack_from("<II", b, 0)
+        if zero == 0 and 0 < ln < 0x200 and 8 + ln <= len(b):
+            s = b[8:8 + ln].split(b"\0")[0]
+            if s and all(32 <= c < 127 for c in s): return s.decode()
+    return None
+
+def strings(img: Image, minlen=4):
+    out = []
+    for name in ("rodata", "data"):
+        s = img.seg(name)
+        if not s: continue
+        for m in re.finditer(rb"[\x20-\x7e]{%d,}" % minlen, s[2]):
+            out.append(m.group().decode())
+    return out
+
+def dynamic_imports(img: Image):
+    """Undefined dynamic symbols via MOD0 -> .dynamic (DT_SYMTAB/DT_STRTAB)."""
+    t = img.seg("text")
+    if not t: return [], []
+    mod0 = img.u32(t[1] + 4)
+    if mod0 is None or img.mem[mod0:mod0 + 4] != b"MOD0": return [], ["MOD0 no encontrado"]
+    dyn = mod0 + struct.unpack_from("<i", img.mem, mod0 + 4)[0]
+    tags = {}
+    for k in range(512):
+        tag, val = img.u64(dyn + k * 16), img.u64(dyn + k * 16 + 8)
+        if tag is None or tag == 0: break
+        tags.setdefault(tag, val)
+    if 5 not in tags or 6 not in tags: return [], ["sin tabla dinámica"]
+    strtab, symtab, strsz, syment = tags[5], tags[6], tags.get(10, 0), tags.get(11, 24)
+    imports, exports = [], []
+    a = symtab
+    while a + syment <= len(img.mem) and a < strtab and len(imports) + len(exports) < 20000:
+        nm, info, other, shndx, val, sz = struct.unpack_from("<IBBHQQ", img.mem, a)
+        if nm and nm < strsz:
+            end = img.mem.find(b"\0", strtab + nm)
+            name = bytes(img.mem[strtab + nm:end]).decode("ascii", "replace")
+            (imports if shndx == 0 else exports).append(name)
+        a += syment
+    return sorted(set(imports)), sorted(set(exports))
+
+def _sext(v, bits): return v - (1 << bits) if v & (1 << (bits - 1)) else v
+
+ABS, REL = "abs", "rel"   # register knowledge: absolute constant, or (unknown main base) + offset
+
+def scan_code(img: Image):
+    """Linear scan of .text tracking per-register knowledge:
+       MOVZ/MOVK/MOVN/LDR-literal -> absolute constants; ADD #imm,LSL#12 on an unknown base -> main-relative offset,
+       ADD #imm / ADD reg,reg(abs) / MOV keep it. BL/B(tail)/BLR record uses. Caller-saved x0-x18 die at calls."""
+    t = img.seg("text")
+    res = {"refs": [], "svc": set(), "consts": set()}
+    if not t: return res
+    base, code = t[1], t[2]
+    regs = {}
+    def emit(pc, kind, val, use, target=None, reg=None):
+        res["refs"].append({"pc": pc, "kind": kind, "off": val, "use": use, "target": target, "reg": reg})
+    for i in range(0, len(code) - 3, 4):
+        w = struct.unpack_from("<I", code, i)[0]; pc = base + i
+        op = w & 0x7F800000
+        if op == 0x52800000:                                     # MOVZ
+            rd, imm, hw = w & 31, (w >> 5) & 0xFFFF, (w >> 21) & 3
+            regs[rd] = (ABS, imm << (16 * hw)); res["consts"].add(regs[rd][1] & 0xFFFFFFFF)
+        elif op == 0x72800000:                                   # MOVK
+            rd, imm, hw = w & 31, (w >> 5) & 0xFFFF, (w >> 21) & 3
+            if rd in regs and regs[rd][0] == ABS:
+                v = (regs[rd][1] & ~(0xFFFF << (16 * hw))) | (imm << (16 * hw)); regs[rd] = (ABS, v); res["consts"].add(v & 0xFFFFFFFF)
+            else: regs.pop(rd, None)
+        elif op == 0x12800000:                                   # MOVN
+            regs.pop(w & 31, None)
+        elif (w & 0xBF000000) == 0x18000000:                     # LDR literal
+            rd = w & 31; lit = pc + _sext((w >> 5) & 0x7FFFF, 19) * 4
+            v = img.u64(lit) if (w >> 30) & 1 else img.u32(lit)
+            if v is None: regs.pop(rd, None)
+            else: regs[rd] = (ABS, v); res["consts"].add(v & 0xFFFFFFFF)
+        elif (w & 0x7F800000) == 0x11000000:                     # ADD (immediate), 32/64, sh in bit 22
+            rd, rn, imm, sh = w & 31, (w >> 5) & 31, (w >> 10) & 0xFFF, (w >> 22) & 1
+            add = imm << 12 if sh else imm
+            k = regs.get(rn)
+            if rn == 31: regs.pop(rd, None)                      # sp-relative
+            elif k and k[0] == REL: regs[rd] = (REL, k[1] + add)
+            elif k is None and sh and add: regs[rd] = (REL, add)
+            elif k and k[0] == ABS and rn != rd: regs.pop(rd, None)
+            else: regs.pop(rd, None)
+        elif (w & 0x7F200000) == 0x0B000000:                     # ADD (shifted register)
+            rd, rn, rm = w & 31, (w >> 5) & 31, (w >> 16) & 31
+            kn, km = regs.get(rn), regs.get(rm)
+            if km and km[0] == ABS and kn is None and ((w >> 22) & 3) == 0 and ((w >> 10) & 63) == 0: regs[rd] = (REL, km[1])
+            elif kn and kn[0] == ABS and km is None and ((w >> 10) & 63) == 0: regs[rd] = (REL, kn[1])
+            else: regs.pop(rd, None)
+        elif (w & 0x7FE0FFE0) == 0x2A0003E0:                     # MOV (ORR Rd, ZR, Rm)
+            rd, rm = w & 31, (w >> 16) & 31
+            if rm in regs: regs[rd] = regs[rm]
+            else: regs.pop(rd, None)
+        elif (w & 0xFC000000) in (0x94000000, 0x14000000):       # BL / B (tail call when it leaves)
+            target = pc + _sext(w & 0x3FFFFFF, 26) * 4
+            for r in range(0, 4):
+                k = regs.get(r)
+                if k and k[0] == REL: emit(pc, REL, k[1], "arg", target, r)
+                elif k and k[0] == ABS: emit(pc, ABS, k[1], "arg", target, r)
+            if w & 0x80000000:
+                for r in list(regs):
+                    if r <= 18: regs.pop(r)
+            else: regs.clear()
+        elif (w & 0xFFFFFC1F) in (0xD63F0000, 0xD61F0000):       # BLR / BR
+            rn = (w >> 5) & 31; k = regs.get(rn)
+            if k and k[0] == REL: emit(pc, REL, k[1], "call" if w & 0x200000 else "jump")
+            if w & 0x200000:
+                for r in list(regs):
+                    if r <= 18: regs.pop(r)
+            else: regs.clear()
+        elif w == 0xD65F03C0: regs.clear()                       # RET
+        elif (w & 0xFFE0001F) == 0xD4000001: res["svc"].add((w >> 5) & 0xFFFF)
+        elif (w & 0x3B000000) == 0x39000000 or (w & 0x3B200C00) == 0x38200800:   # LDR/STR (unsigned imm / reg)
+            rt, rn = w & 31, (w >> 5) & 31; k = regs.get(rn)
+            if k and k[0] == REL and in_main_image(k[1]): emit(pc, REL, k[1], "mem")
+            if (w >> 22) & 1: regs.pop(rt, None)                 # load writes Rt
+        else:
+            # unknown instruction: if it writes a GPR in bits 0-4 it may clobber; drop conservatively for DP classes
+            if (w >> 25) & 0b111 in (0b100, 0b101, 0b000):
+                regs.pop(w & 31, None)
+    return res
+
+def in_main_code(v): return 0x1000 <= v < MAIN_TEXT_END and not v & 3
+def in_main_image(v): return 0x1000 <= v < MAIN_IMAGE_END
+
+def data_tables(img: Image):
+    """u32/u64 values in rodata/data that look like main code offsets and appear in runs (>=3 within 0x60 bytes)."""
+    found = []
+    for name in ("rodata", "data"):
+        sg = img.seg(name)
+        if not sg: continue
+        b = sg[2]; hits = []
+        for j in range(0, len(b) - 3, 4):
+            v = struct.unpack_from("<I", b, j)[0]
+            if in_main_code(v) and v >= 0x2000:
+                hits.append((sg[1] + j, v))
+        for idx, (a, v) in enumerate(hits):
+            near = sum(1 for a2, _ in hits[max(0, idx - 3):idx + 4] if abs(a2 - a) <= 0x60)
+            if near >= 3: found.append(v)
+    return sorted(set(found))
+
+def hook_candidates(img: Image):
+    """High: main offset passed as argument to a function that receives such offsets >= 2 times (installer:
+    Hakkun installAtMainOffset / writeBranch*AtMainOffset). Medium: passed once, or in data tables.
+    Calls (BLR) into main are reported separately (calling is not hooking). Low: other main-relative values."""
+    sc = scan_code(img)
+    per_target = {}
+    for r in sc["refs"]:
+        if r["use"] == "arg" and in_main_code(r["off"]) and (r["kind"] == REL or r["off"] >= 0x2000):
+            per_target.setdefault(r["target"], set()).add(r["off"])
+    installers = {t: v for t, v in per_target.items() if len(v) >= 2}
+    high = sorted({o for v in installers.values() for o in v})
+    medium = sorted({o for v in per_target.values() for o in v} - set(high))
+    calls = sorted({r["off"] for r in sc["refs"] if r["use"] in ("call", "jump") and in_main_code(r["off"])})
+    mem = sorted({r["off"] for r in sc["refs"] if r["use"] == "mem"})
+    tables = [v for v in data_tables(img) if v not in high]
+    low = sorted({r["off"] for r in sc["refs"] if r["kind"] == REL and in_main_code(r["off"])} - set(high) - set(medium) - set(calls))
+    return {"high": high, "medium": medium, "tables": tables, "low": low, "calls": calls, "mem": mem,
+            "installer_functions": len(installers), "svc": sorted(sc["svc"]), "consts": sc["consts"]}
+
+def sail_symbols(img: Image, consts):
+    """Sail symbol DB: murmur hashes of known names. In code constants -> the module looks the symbol up
+    (installAtSym hook or call through lookupSymbol). Only in data -> DB entry (available, not necessarily used)."""
+    words = set()
+    for name in ("rodata", "data"):
+        sg = img.seg(name)
+        if sg: words.update(struct.unpack_from("<I", sg[2], j)[0] for j in range(0, len(sg[2]) - 3, 4))
+    used, db = {}, {}
+    for n, o in SYMBOL_MAP.items():
+        h = murmur3_32(n.encode())
+        if h in consts: used[n] = o
+        elif h in words: db[n] = o
+    return used, db
+
+def classify_imports(imports):
+    out = {}
+    for k, keys in RISKY_IMPORTS.items():
+        hit = sorted({i for i in imports for key in keys if key in i})
+        if hit: out[k] = hit[:40]
+    return out
+
+def path_strings(strs):
+    paths = sorted({s[:160] for s in strs if re.search(r"[A-Za-z0-9_]+:/", s) or s.startswith(("sd:/", "/groove", "groove/"))})
+    mounts = sorted({m.group(1) for s in paths for m in [re.match(r"^([A-Za-z0-9_\-]{1,31}):/", s)] if m})
+    return paths[:200], mounts
+
+def identify_orochi(offs, strs, syms):
+    if not any(any(k in s for k in OROCHI_STRINGS) for s in strs): return None
+    best = None
+    for commit, date, sites, symlist in OROCHI_VERSIONS:
+        missing = sites - set(offs); score = len(sites) - len(missing)
+        if best is None or (len(missing), -score) < (len(best["missing"]), -best["matched"]):
+            best = {"closest_public_commit": commit, "date": date, "matched": score, "of": len(sites), "missing": sorted(hex(m) for m in missing),
+                    "extra_in_binary": sorted(hex(o) for o in set(offs) - sites)[:50]}
+    best["exact"] = not best["missing"] and not best["extra_in_binary"]
+    best["note"] = "Orochi no publica binarios: identificación por conjunto de sitios, no por hash. Un fork puede diferir."
+    return best
+
+# ----------------------------------------------------------------------------------------------- patches
+def parse_ips(data: bytes):
+    if data.startswith(b"IPS32"): pos, w, eof = 5, 4, b"EEOF"
+    elif data.startswith(b"PATCH"): pos, w, eof = 5, 3, b"EOF"
+    else: raise ValueError("no es IPS/IPS32")
+    out = []
+    while True:
+        if pos == len(data): raise ValueError("falta el marcador EOF")
+        if data[pos:pos + len(eof)] == eof:
+            rest = len(data) - (pos + len(eof))
+            if rest in (0, 3) if w == 3 else rest in (0, 4): break     # optional truncate size
+            if rest < 0: raise ValueError("EOF truncado")
+            # 'EOF' bytes can be a legitimate offset; fall through only if a full record fits
+        if pos + w + 2 > len(data): raise ValueError("registro truncado")
+        off = int.from_bytes(data[pos:pos + w], "big"); pos += w
+        size = int.from_bytes(data[pos:pos + 2], "big"); pos += 2
+        if size == 0:
+            if pos + 3 > len(data): raise ValueError("registro RLE truncado")
+            size = int.from_bytes(data[pos:pos + 2], "big"); pos += 3
+            if size == 0: raise ValueError("RLE de longitud cero")
+        else:
+            if pos + size > len(data): raise ValueError("datos de registro truncados")
+            pos += size
+        out.append((off, size))
+        if len(out) > 100000: raise ValueError("demasiados registros")
+    return out
+
+def parse_pchtxt(text: str):
+    """IPSwitch .pchtxt: returns (build id or None, [(main offset, size)]), only enabled blocks."""
+    bid, shift, enabled, recs = None, 0, False, []
+    for raw in text.splitlines():
+        line = raw.split("//")[0].strip()
+        if not line: continue
+        if line.startswith("@nsobid-"): bid = line[8:].strip().upper(); continue
+        if line.startswith("@flag offset_shift"): shift = int(line.split()[-1], 0); continue
+        if line.startswith("@enabled"): enabled = True; continue
+        if line.startswith("@disabled") or line.startswith("@stop"): enabled = False; continue
+        if line.startswith("@"): continue
+        m = re.match(r"^([0-9A-Fa-f]{1,8})\s+(\"[^\"]*\"|[0-9A-Fa-f]+)$", line)
+        if not m: raise ValueError("línea pchtxt no reconocida")
+        if enabled:
+            v = m.group(2)
+            size = len(v) - 2 if v.startswith('"') else len(v) // 2
+            recs.append((int(m.group(1), 16) + shift - 0x100, size))
+    return bid, recs
+
+# ----------------------------------------------------------------------------------------------- conflicts
+def overlaps(lo, hi, s):
+    return lo < s["off"] + s["size"] and s["off"] < hi
+
+def severity_for(site, how):
+    if how == "data":
+        return "ALTA" if site["cat"] in CRITICAL_CATS and site["name"].startswith("kGrid world0") else "MEDIA"
+    if site["kind"] in ("hook", "patch", "behav") and site["cat"] in CRITICAL_CATS: return "ALTA"
+    if site["kind"] == "call" and site["cat"] in CRITICAL_CATS: return "ALTA"
+    return "MEDIA"
+
+def merge_ranges(ranges):
+    out = []
+    for lo, hi, label in sorted(ranges):
+        if out and lo <= out[-1][1] and out[-1][2] == label: out[-1][1] = max(out[-1][1], hi)
+        else: out.append([lo, hi, label])
+    return [tuple(r) for r in out]
+
+def site_conflicts(source, ranges, confidence, conflicts, how="code"):
+    for lo, hi, label in merge_ranges(ranges):
+        matched = [s for s in ENGINE_SITES if overlaps(lo, hi, s)]
+        if len(matched) > 1: matched = [s for s in matched if not s["name"].startswith("kGrid (rest")]
+        for s in matched:
+            if True:
+                sev = severity_for(s, "data" if s["kind"] == "data" else how)
+                if confidence == "baja": sev = {"ALTA": "MEDIA", "MEDIA": "BAJA"}.get(sev, sev)
+                conflicts.append({"severity": sev, "source": source, "what": label, "range": [hex(lo), hex(hi)],
+                                  "engine_site": s["name"], "engine_off": hex(s["off"]), "category": s["cat"], "kind": s["kind"],
+                                  "confidence": confidence})
+        # same function vicinity (prologue area after our hook site)
+        for s in ENGINE_SITES:
+            if s["kind"] == "hook" and not overlaps(lo, hi, s) and s["off"] + s["size"] <= lo < s["off"] + 0x40:
+                conflicts.append({"severity": "BAJA", "source": source, "what": label + " (misma función, cerca del sitio)",
+                                  "range": [hex(lo), hex(hi)], "engine_site": s["name"], "engine_off": hex(s["off"]), "category": s["cat"],
+                                  "kind": "vicinity", "confidence": confidence})
+
+def check_main_words(mem: bytes, conflicts, source):
+    bad = []
+    for s in ENGINE_SITES:
+        if not s["words"]: continue
+        if s["off"] + 8 > len(mem): continue
+        w = struct.unpack_from("<II", mem, s["off"])
+        if w != s["words"]:
+            bad.append(s["name"])
+            conflicts.append({"severity": severity_for(s, "code"), "source": source, "what": "instrucciones distintas del main original en un sitio del motor",
+                              "range": [hex(s["off"]), hex(s["off"] + 8)], "engine_site": s["name"], "engine_off": hex(s["off"]),
+                              "category": s["cat"], "kind": s["kind"], "confidence": "alta"})
+    return bad
+
+def diff_ranges(a: bytes, b: bytes, limit=4096):
+    out = []
+    n = min(len(a), len(b))
+    for j in range(0, n - 3, 4):
+        if a[j:j + 4] != b[j:j + 4]:
+            if out and out[-1][1] == j: out[-1][1] = j + 4
+            else:
+                out.append([j, j + 4])
+                if len(out) > limit: break
+    return out
+
+# ----------------------------------------------------------------------------------------------- main analysis
+SLOT_ORDER = ["rtld", "main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "subsdk4", "subsdk5", "subsdk6", "subsdk7", "subsdk8", "subsdk9", "sdk"]
+
+def analyze(root: Path, reference_main: Path | None = None):
+    root = validate_root(root)
+    rep = {"tool": TOOL, "input": "copia local (ruta omitida)", "title": TITLE, "expected_build_id": BUILD_ID,
+           "verified_on_hardware": False, "load_order_verified": False, "warnings": [], "files": {}, "modules": {},
+           "patches": [], "conflicts": [], "info": []}
+    for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "Orochi", "switch", "config"):
+        files = [{"path": r, "bytes": os.lstat(p).st_size, "sha256": sha256(p)} for r, p in safe_walk(root, rel)]
+        if files or rel in (f"atmosphere/contents/{TITLE}",): rep["files"][rel] = files
+        elif rel in ("atmosphere/exefs_patches", "groove"): rep["warnings"].append(f"no hay {rel} en la copia (¿no se copió?)")
+    exefs = root / "atmosphere" / "contents" / TITLE / "exefs"
+    slots = sorted([p.name for p in exefs.iterdir()], key=lambda n: SLOT_ORDER.index(n) if n in SLOT_ORDER else 99)
+    rep["exefs_slots"] = slots
+    present = [s for s in slots if s.startswith("subsdk")]
+    rep["presumed_init_order"] = present
+    rep["info"].append({"topic": "orden de carga", "detail": "presunto por índice de slot (no acreditado): " + " -> ".join(present) +
+                        ". Los módulos ANTES de subsdk4 son visibles para las comprobaciones del motor (fail-closed); los de DESPUÉS envuelven nuestros hooks sin que el motor lo vea."})
+    ref = load_reference_main(reference_main) if reference_main else None
+    all_mounts = {}
+    for slot in slots:
+        p = exefs / slot
+        if _is_link(p) or not p.is_file(): continue
+        if slot in ("main.npdm",) or slot.endswith(".npdm"): continue
+        m = {"slot": slot, "sha256": sha256(p), "bytes": p.stat().st_size}
+        if slot.startswith("subsdk") and slot[6:].isdigit():
+            m["init_position_vs_subsdk4"] = "antes (visible para el motor)" if int(slot[6:]) < 4 else ("slot del motor" if slot == "subsdk4" else "después (envuelve nuestros hooks)")
+        rep["modules"][slot] = m
+        try: img = load_module(p)
+        except ValueError as e:
+            m["error"] = str(e); rep["warnings"].append(f"{slot}: {e}"); continue
+        m.update(format=img.fmt, build_id=img.build_id, segment_checks=img.notes, module_name=module_name(img))
+        strs = strings(img)
+        if slot == "main":
+            m["build_id_matches"] = build_id_matches(img.build_id)
+            if not m["build_id_matches"]:
+                rep["conflicts"].append({"severity": "ALTA", "source": "exefs/main", "what": "Build ID de main distinto: el motor no hace nada",
+                                         "range": None, "engine_site": "-", "engine_off": "-", "category": "identidad", "kind": "identity", "confidence": "alta"})
+            known = KNOWN_MAINS.get(m["sha256"])
+            m["known"] = known[0] if known else "desconocido (main modificado o comprimido de otra forma)"
+            bad = check_main_words(bytes(img.mem), rep["conflicts"], "exefs/main modificado")
+            m["engine_sites_changed"] = bad
+            if known:
+                site_conflicts("exefs/main (" + known[0] + ")", known[1], "alta", rep["conflicts"])
+                for lo, hi, label in known[1]:
+                    rep["conflicts"].append({"severity": "MEDIA" if lo < MAIN_TEXT_END - 0x1000 else "INFO", "source": "exefs/main (" + known[0] + ")",
+                                             "what": label + ": cambia el comportamiento nativo que la fase 0 debe registrar", "range": [hex(lo), hex(hi)],
+                                             "engine_site": "-", "engine_off": "-", "category": "HT2/HT3" if lo < MAIN_TEXT_END - 0x1000 else "otros",
+                                             "kind": "semantic", "confidence": "alta"})
+            if ref is not None:
+                d = diff_ranges(ref, bytes(img.mem))
+                m["diff_vs_reference"] = {"ranges": len(d), "first": [[hex(a), b - a] for a, b in d[:200]]}
+                site_conflicts("exefs/main (diff con referencia)", [(a, b, "rango modificado") for a, b in d], "alta", rep["conflicts"])
+            continue
+        imports, exports = dynamic_imports(img)
+        hc = hook_candidates(img)
+        paths, mounts = path_strings(strs)
+        dyn = set(imports) | set(exports)
+        syms = sorted({s for s in strs if re.fullmatch(r"_Z[A-Za-z0-9_]{4,200}", s) and s not in dyn})
+        m.update(imports_by_area=classify_imports(imports), import_count=len(imports), export_count=len(exports),
+                 hook_sites_high=[hex(o) for o in hc["high"]], hook_sites_medium=[hex(o) for o in hc["medium"]][:300], data_table_offsets=len(hc["tables"]),
+                 hook_sites_low_count=len(hc["low"]), main_calls=[hex(o) for o in hc["calls"]][:300], main_data_refs=len(hc["mem"]),
+                 installer_functions=hc["installer_functions"], svc=[f"{i:#x} {SVC_NAMES.get(i, '?')}" for i in hc["svc"]],
+                 sd_paths=paths, mount_names=mounts, symbol_hook_strings=syms[:100])
+        sail_used, sail_db = sail_symbols(img, hc["consts"])
+        import_calls = {n: symbol_offset(n) for n in imports if symbol_offset(n) is not None}
+        m.update(sail_symbol_lookups={n: hex(o) for n, o in sorted(sail_used.items())}, sail_db_entries=len(sail_db) + len(sail_used),
+                 main_functions_called_by_symbol={n: hex(o) for n, o in sorted(import_calls.items())})
+        orochi = identify_orochi(hc["high"], strs, syms)
+        if orochi:
+            m["orochi"] = orochi
+            rep["info"].append({"topic": "Orochi (semántica)", "detail": f"{slot}: Orochi sustituye el contenido del Remix 20 (stage 107, entrada 0x416220) y registra cada StageFactory::create; "
+                                "el motor usa el anfitrión R21 y HT2, distintos del Remix 20. Su gráfico llama a InitGameplay (0x137050), que el motor engancha: "
+                                "el hook del motor debe quedar inactivo fuera de una sesión Groove (comprobar en la fase 1 sin motor y en la fase de convivencia)."})
+        if "HoopDX" in (m["module_name"] or "") or any("HoopDX" in s for s in strs): m["hoopdx_module"] = True
+        if any(s.startswith("Groove Engine HT3") or "GrooveHT3" in s for s in strs): m["groove_engine"] = True
+        if slot == "subsdk4" and not m.get("groove_engine"):
+            rep["conflicts"].append({"severity": "ALTA", "source": slot, "what": "subsdk4 ocupado por un módulo que no parece Groove: no sustituir",
+                                     "range": None, "engine_site": "-", "engine_off": "-", "category": "slot", "kind": "slot", "confidence": "media"})
+        label = slot + (" (" + m["module_name"] + ")" if m["module_name"] else "")
+        if m.get("groove_engine"):
+            rep["info"].append({"topic": "motor Groove existente", "detail": f"{label}: motor Groove (se sustituye temporalmente y se restaura byte a byte); sus sitios coinciden con los nuestros por diseño"})
+            continue
+        site_conflicts(label, [(o, o + ENVELOPE, "hook/parche instalado por el módulo") for o in hc["high"]], "alta", rep["conflicts"])
+        site_conflicts(label, [(o, o + ENVELOPE, "posible hook (offset pasado una vez como argumento)") for o in hc["medium"]], "media", rep["conflicts"])
+        exact = {x["off"] for x in ENGINE_SITES}
+        db_offs = set(sail_db.values()) | set(sail_used.values()) if len(sail_db) + len(sail_used) >= 5 else set()
+        site_conflicts(label, [(o, o + 4, "offset exacto en una tabla de datos del módulo") for o in hc["tables"] if o in exact and o not in db_offs], "media", rep["conflicts"])
+        if db_offs:
+            rep["info"].append({"topic": "base de símbolos Sail", "detail": f"{label}: {len(db_offs)} símbolos en la base Sail (disponibles, no necesariamente usados); se ignoran como tablas"})
+        site_conflicts(label, [(o, o + ENVELOPE, "hook o búsqueda por símbolo Sail " + n) for n, o in sail_used.items()], "media", rep["conflicts"])
+        for n, o in sorted(import_calls.items()):
+            for es in ENGINE_SITES:
+                if es["kind"] == "hook" and es["off"] == o:
+                    sev = "MEDIA" if es["cat"] in CRITICAL_CATS else "BAJA"
+                    rep["conflicts"].append({"severity": sev, "source": label, "what": f"llama a {n} (función que el motor engancha): nuestro hook se ejecuta dentro de su flujo",
+                                             "range": [hex(o), hex(o + 4)], "engine_site": es["name"], "engine_off": hex(o), "category": es["cat"],
+                                             "kind": "call_into_hook", "confidence": "alta"})
+        site_conflicts(label, [(o, o + 4, "offset de main en código (uso desconocido)") for o in hc["low"]], "baja", rep["conflicts"])
+        for s in syms:
+            if s in SYMBOL_MAP and s not in sail_used:
+                o = SYMBOL_MAP[s]
+                site_conflicts(label, [(o, o + ENVELOPE, "hook por símbolo " + s)], "media", rep["conflicts"])
+        if syms:
+            rep["info"].append({"topic": "hooks por símbolo", "detail": f"{label}: {len(syms)} nombres de símbolo; los no resueltos requieren revisión manual"})
+        for mt in mounts: all_mounts.setdefault(mt, []).append(label)
+        if OUR_MOUNT in mounts:
+            rep["conflicts"].append({"severity": "ALTA", "source": label, "what": f"usa el mismo nombre de montaje '{OUR_MOUNT}:' que el motor",
+                                     "range": None, "engine_site": "-", "engine_off": "-", "category": "SD", "kind": "mount", "confidence": "alta"})
+        for pth in paths:
+            tail = re.sub(r"^[A-Za-z0-9_\-]{1,31}:/", "", pth).lstrip("/")
+            if tail.startswith(OUR_SD_ROOTS):
+                rep["conflicts"].append({"severity": "ALTA", "source": label, "what": "usa rutas bajo sd:/groove/ (raíz del motor): " + pth[:80],
+                                         "range": None, "engine_site": "-", "engine_off": "-", "category": "SD", "kind": "path", "confidence": "media"})
+        for area in ("thread", "tls", "heap", "fs"):
+            if area in m["imports_by_area"]:
+                rep["info"].append({"topic": area, "detail": f"{label}: " + ", ".join(m["imports_by_area"][area][:6])})
+        if any(x.startswith(("0x8 ", "0x1 ", "0x4b", "0x73", "0x77")) for x in m["svc"]):
+            rep["info"].append({"topic": "svc", "detail": f"{label}: usa " + ", ".join(m["svc"])})
+    for mt, who in all_mounts.items():
+        if len(who) > 1:
+            rep["conflicts"].append({"severity": "MEDIA", "source": ", ".join(who), "what": f"varios módulos montan '{mt}:' (el segundo montaje puede fallar)",
+                                     "range": None, "engine_site": "-", "engine_off": "-", "category": "SD", "kind": "mount", "confidence": "media"})
+    # groove research modules (public source) if a module claims those names
+    for slot, m in rep["modules"].items():
+        if m.get("module_name") in ("MenuColumn",) or (m.get("module_name") == "HoopDX" and slot in ("subsdk5", "subsdk6")):
+            site_conflicts(f"{slot} ({m.get('module_name')}, sitios del código fuente público)", [(o, o + n, lbl) for lbl, o, n in GROOVE_RESEARCH_SITES], "media", rep["conflicts"])
+    # patches
+    for e in rep["files"].get("atmosphere/exefs_patches", []):
+        p = root / e["path"]; name = os.path.basename(e["path"]); stem, ext = os.path.splitext(name)
+        item = {"path": e["path"], "sha256": e["sha256"]}
+        try:
+            if ext.lower() == ".ips":
+                item["build_id_matches"] = bool(re.fullmatch(r"[0-9A-Fa-f]{16,64}", stem)) and build_id_matches(stem)
+                recs = [(o - 0x100, s) for o, s in parse_ips(p.read_bytes())]
+            elif ext.lower() == ".pchtxt":
+                bid, recs = parse_pchtxt(p.read_text("utf-8", "strict"))
+                item["build_id_matches"] = bool(bid) and build_id_matches(bid)
+            else:
+                continue
+        except (ValueError, UnicodeDecodeError) as x:
+            item["error"] = str(x); rep["patches"].append(item)
+            rep["conflicts"].append({"severity": "MEDIA", "source": e["path"], "what": "parche ilegible/truncado: " + str(x), "range": None,
+                                     "engine_site": "-", "engine_off": "-", "category": "parches", "kind": "patch", "confidence": "alta"})
+            continue
+        item["records"] = len(recs); item["ranges"] = [[hex(o), s] for o, s in recs[:500]]
+        rep["patches"].append(item)
+        if item["build_id_matches"]:
+            site_conflicts(e["path"], [(o, o + s, "parche estático en código") for o, s in recs if o < MAIN_TEXT_END], "alta", rep["conflicts"])
+            site_conflicts(e["path"], [(o, o + s, "parche estático en datos") for o, s in recs if o >= MAIN_TEXT_END], "alta", rep["conflicts"], how="data")
+        else:
+            rep["info"].append({"topic": "parches", "detail": e["path"] + ": no apunta al build 03FF4A3B exacto (no se aplica a este juego)"})
+    # dedupe
+    seen, uniq = set(), []
+    for c in rep["conflicts"]:
+        k = (c["severity"], c["source"], c["what"], c["engine_site"], tuple(c["range"] or ()))
+        if k not in seen: seen.add(k); uniq.append(c)
+    order = {"ALTA": 0, "MEDIA": 1, "BAJA": 2, "INFO": 3}
+    rep["conflicts"] = sorted(uniq, key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
+    rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
+    rep["engine_sites_checked"] = len(ENGINE_SITES)
+    return rep
+
+def render_md(rep):
+    L = ["# Informe de compatibilidad Groove Engine (análisis estático, NO validado en hardware)", "",
+         f"Herramienta `{rep['tool']}` · título `{rep['title']}` · build esperado `{rep['expected_build_id']}`", "",
+         "Resumen: " + ", ".join(f"{k}={v}" for k, v in rep["summary"].items()), "",
+         "Slots exefs: " + ", ".join(rep["exefs_slots"]) + "  ·  orden de inicialización presunto: " + " → ".join(rep["presumed_init_order"]), "",
+         "## Conflictos", "", "| Severidad | Origen | Qué | Rango | Sitio del motor | Categoría | Confianza |", "|---|---|---|---|---|---|---|"]
+    for c in rep["conflicts"]:
+        rng = "-" if not c["range"] else f"{c['range'][0]}–{c['range'][1]}"
+        L.append(f"| {c['severity']} | {c['source']} | {c['what']} | {rng} | {c['engine_site']} {c['engine_off']} | {c['category']} | {c['confidence']} |")
+    L += ["", "## Módulos", ""]
+    for slot, m in rep["modules"].items():
+        L.append(f"- **{slot}** `{m['sha256'][:16]}…` {m.get('format','?')} nombre=`{m.get('module_name')}` build=`{(m.get('build_id') or '')[:16]}`"
+                 + (f" · Orochi≈{m['orochi']['closest_public_commit']} (exacto={m['orochi']['exact']})" if m.get("orochi") else "")
+                 + (f" · main conocido: {m.get('known')}" if slot == "main" else "")
+                 + (f" · hooks(alta)={len(m.get('hook_sites_high', []))} montajes={m.get('mount_names')}" if slot != "main" else ""))
+    L += ["", "## Información", ""] + [f"- {i['topic']}: {i['detail']}" for i in rep["info"]]
+    L += ["", "## Avisos", ""] + [f"- {w}" for w in rep["warnings"]]
+    L += ["", "Nada de este informe certifica compatibilidad: `verified_on_hardware=false`, `load_order_verified=false`."]
+    return "\n".join(L) + "\n"
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("copy", type=Path, help="raíz de la COPIA de la SD en el PC (contiene atmosphere/)")
+    ap.add_argument("--out", type=Path, required=True, help="carpeta NUEVA fuera de la copia")
+    ap.add_argument("--reference-main", type=Path, help="opcional: main original (NSO/ELF/imagen plana) para diferenciar un main modificado")
+    a = ap.parse_args(argv)
+    try:
+        out = check_output(a.out, [a.copy, a.reference_main.parent if a.reference_main else None])
+        rep = analyze(a.copy, a.reference_main)
+    except InputError as e:
+        print("ERROR:", e, file=sys.stderr); return 2
+    out.mkdir(parents=True, exist_ok=True)
+    for name, text in (("compat_report.json", json.dumps(rep, indent=1, ensure_ascii=False) + "\n"), ("compat_report.md", render_md(rep))):
+        fd = os.open(out / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(text)
+    print(f"Informe: {out/'compat_report.md'} y compat_report.json · " + ", ".join(f"{k}={v}" for k, v in rep["summary"].items()))
+    print("Envía SOLO compat_report.json (y si quieres el .md). No envíes módulos, main, IPS ni partidas.")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
