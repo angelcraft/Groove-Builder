@@ -389,5 +389,15 @@
       ]
     }
   },
-  "native_engine_oracle": "GROOVE_ENGINE_SRC=origin/grok/engine-b2-integration@4e50fdd (read-only checkout), 5 native tests passed"
+  "native_engine_oracle": "GROOVE_ENGINE_SRC=origin/grok/engine-b2-integration@4e50fdd (read-only checkout), 5 native tests passed",
+  "ci": {
+    "run": "https://github.com/angelcraft/Groove-Builder/actions/runs/46295185493",
+    "head": "1fc1d4d3e6a8b5672937c2d3c9e205f73576e56c",
+    "result": "success (7 jobs; ubuntu runs include the native engine-loader oracle against 4e50fdd)",
+    "artifact": "GrooveInstaller-windows-DRAFT id 15324271441, expires 2026-12-06T18:37Z",
+    "sha256": {
+      "GrooveInstaller.exe": "74ce2070572bd9d77328e953d0f990a97801f972442c3d1b99daa2501446b020",
+      "GrooveInstall.exe": "a33976a06fac0c4089e3068d282c70d410e7e1e0908864b9889a81dd8f903c7a"
+    }
+  }
 }
