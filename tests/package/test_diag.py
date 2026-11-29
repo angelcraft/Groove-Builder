@@ -437,8 +437,12 @@ class Uninstall(Base):
         self.assertEqual((snap(outside_dir), snap(self.tmp)), (ref, before))
 
     def test_case_collision_sibling_refused(self):
-        if not POSIX:
-            self.skipTest("needs a case-sensitive file system")
+        probe = os.path.join(self.tmp, "CaseProbe")
+        os.makedirs(probe)
+        if os.path.exists(os.path.join(self.tmp, "caseprobe")):
+            os.rmdir(probe)
+            self.skipTest("needs a case-sensitive file system (macOS/Windows are case-insensitive by default)")
+        os.rmdir(probe)
         os.makedirs(os.path.join(self.tmp, "GROOVE-DIAG"))
         before = snap(self.tmp)
         with self.assertRaises(DiagError) as cm:
