@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, re, stat, struct, sys
 from pathlib import Path
 
-TOOL = "groove compat_analyze/1"
+TOOL = "groove compat_analyze/2"
 TITLE = "0100D9F01D474000"
 BUILD_ID = "03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8"   # 20-byte GNU build id of main 03FF4A3B
 MAIN_TEXT_END = 0xA67000                             # main .text size (segment 0)
@@ -95,6 +95,32 @@ OROCHI_VERSIONS = [
     ("84bfcec", "2026-07-10", {0x50CBA0, 0x509E10}, []),
 ]
 OROCHI_STRINGS = ("Orochi", "=== Orochi Initialised! ===")
+# Functions the engine CALLS (sigs.hpp hookSite=false + cuefns.hpp). A foreign hook there is accepted by the engine
+# ("calling it is fine") and our calls then run through that hook. Kept in sync with the headers by the tests.
+ENGINE_CALLS = {0x2CC0: "perfectTarget", 0x4860: "selRead", 0x12A980: "setInputEnabled", 0x130500: "exitToMenu",
+    0x136600: "sceneSetup", 0x1366E0: "fadeScreen", 0x137050: "initGameplay", 0x137140: "finishGameplaySession",
+    0x137990: "latency", 0x137B50: "setSwing", 0x137B60: "setSwing2", 0x138B10: "initSm", 0x138CD0: "endGameplay",
+    0x138CE0: "startGameplay", 0x138D20: "unk138D20", 0x138D40: "toResults", 0x138F80: "enablePause",
+    0x138FC0: "disablePause", 0x139070: "prepareSm", 0x1390E0: "setComment", 0x139140: "playBgm",
+    0x139250: "waitAudioReady", 0x1398B0: "waitReady", 0x15A560: "cue:BRUSH", 0x15AB00: "cue:BRUSH",
+    0x15AF40: "cue:BRUSH", 0x15B2E0: "cue:BRUSH", 0x1601D0: "cue:CARS", 0x1608F0: "cue:CARS",
+    0x178880: "cue:COOKING", 0x178DC0: "cue:COOKING", 0x17BFC0: "cue:CRAB", 0x17D0D0: "cue:CRAB",
+    0x181210: "cue:DANCER", 0x181C70: "cue:DANCER", 0x182460: "cue:DANCER", 0x18D3F0: "cue:FLYDISC",
+    0x1AB410: "cue:HAMMER", 0x1ABCB0: "cue:HAMMER", 0x1AF800: "cue:HUNGRY", 0x1B1FC0: "cue:HURDLE",
+    0x1B24D0: "cue:HURDLE", 0x1B54C0: "cue:INSECT", 0x1B5A60: "cue:INSECT", 0x1B60F0: "cue:INSECT",
+    0x1B8DB0: "cue:KAERU", 0x1B8F70: "cue:KAERU", 0x1DB630: "cue:MOON", 0x204970: "cue:PARASOL",
+    0x205030: "cue:PARASOL", 0x209B80: "cue:PUMPUP", 0x20A170: "cue:PUMPUP", 0x20BF90: "cue:PUTILABO",
+    0x20C190: "cue:PUTILABO", 0x217960: "hoop", 0x222FA0: "cue:ROLLING", 0x223350: "cue:ROLLING",
+    0x223800: "cue:ROLLING", 0x22AD50: "cue:SAMURAI", 0x22AFF0: "cue:SAMURAI", 0x246760: "cue:SOCCER",
+    0x246B80: "cue:SOCCER", 0x246FF0: "cue:SOCCER", 0x248B70: "cue:SOFTCATCH", 0x255100: "cue:TALK",
+    0x27DBA0: "cue:THUNDER", 0x27E130: "cue:THUNDER", 0x27E6C0: "cue:THUNDER", 0x27EC00: "cue:THUNDER",
+    0x2A9700: "cue:WIPER", 0x2A9900: "cue:WIPER", 0x2A9B00: "cue:WIPER", 0x2AA2F0: "cue:WIPER",
+    0x2AA4F0: "cue:WIPER", 0x2AA6F0: "cue:WIPER", 0x3B86F0: "switchK0", 0x3B8770: "switchK1", 0x3BE7D0: "switchK2",
+    0x4212A0: "r21Tramp", 0x4291A0: "deletingDtor", 0x429290: "pmfTramp", 0x42B2E0: "stars", 0x4D7B40: "switchCut",
+    0x4D9DC0: "queuePreload", 0x4D9E10: "setTransLen", 0x4D9EA0: "getScenePtr", 0x4D9EC0: "waitSlotLoaded",
+    0x4DAA70: "getScene", 0x4DAE70: "setFlag3535", 0x4DAE80: "setRingMask", 0x4DFB60: "join", 0x4DFC70: "signal",
+    0x4E02F0: "gameNew", 0x4F8260: "playAnim", 0x509570: "setNextScene", 0x514A90: "threadCtor", 0x514D70: "wait",
+    0x514DD0: "stop", 0x514FB0: "push", 0x514FD0: "pop", 0x514FF0: "restore", 0x5153A0: "appendThread"}
 # Known symbol -> main offset (only symbols seen in public mods; extend when resolved).
 KNOWN_SYMBOLS = {"_ZN12StageFactory6createEjyjjjjj": 0x488940}
 
@@ -263,6 +289,7 @@ class Image:
         for s in self.segs:
             if s[0] == name: return s
         return None
+    def seg_hashes(self): return {n: hashlib.sha256(b).hexdigest() for n, _, b in self.segs}
     def u32(self, a): return struct.unpack_from("<I", self.mem, a)[0] if 0 <= a <= len(self.mem) - 4 else None
     def u64(self, a): return struct.unpack_from("<Q", self.mem, a)[0] if 0 <= a <= len(self.mem) - 8 else None
 
@@ -500,17 +527,25 @@ def path_strings(strs):
     mounts = sorted({m.group(1) for s in paths for m in [re.match(r"^([A-Za-z0-9_\-]{1,31}):/", s)] if m})
     return paths[:200], mounts
 
-def identify_orochi(offs, strs, syms):
-    if not any(any(k in s for k in OROCHI_STRINGS) for s in strs): return None
-    best = None
+def identify_orochi(offs, strs, syms, sail_used=()):
+    if not any(any(k in st for k in OROCHI_STRINGS) for st in strs): return None
+    offs = set(offs); used = set(sail_used); per = []
     for commit, date, sites, symlist in OROCHI_VERSIONS:
-        missing = sites - set(offs); score = len(sites) - len(missing)
-        if best is None or (len(missing), -score) < (len(best["missing"]), -best["matched"]):
-            best = {"closest_public_commit": commit, "date": date, "matched": score, "of": len(sites), "missing": sorted(hex(m) for m in missing),
-                    "extra_in_binary": sorted(hex(o) for o in set(offs) - sites)[:50]}
-    best["exact"] = not best["missing"] and not best["extra_in_binary"]
-    best["note"] = "Orochi no publica binarios: identificación por conjunto de sitios, no por hash. Un fork puede diferir."
-    return best
+        missing, extra = sites - offs, offs - sites
+        per.append({"commit": commit, "date": date, "matched": len(sites) - len(missing), "of": len(sites),
+                    "missing": sorted(hex(x) for x in missing), "extra": sorted(hex(x) for x in extra)[:50],
+                    "symbol_hooks_missing": sorted(set(symlist) - used), "symbol_hooks_extra": sorted(used - set(symlist))})
+    best = min(per, key=lambda v: (len(v["missing"]) + len(v["extra"]) + len(v["symbol_hooks_missing"]) + len(v["symbol_hooks_extra"]), -v["matched"]))
+    bm = {int(x, 16) for x in best["missing"]}; be = {int(x, 16) for x in best["extra"]}
+    moved = sorted([hex(a), hex(b)] for a in bm for b in be if abs(a - b) <= 0x100)
+    out = {"closest_public_commit": best["commit"], "date": best["date"], "matched": best["matched"], "of": best["of"],
+           "missing": best["missing"], "extra_in_binary": best["extra"], "possibly_moved": moved,
+           "symbol_hooks": sorted(used), "symbol_hooks_missing": best["symbol_hooks_missing"], "symbol_hooks_extra": best["symbol_hooks_extra"],
+           "per_version": per}
+    out["exact"] = not (best["missing"] or best["extra"] or best["symbol_hooks_missing"] or best["symbol_hooks_extra"])
+    out["fork_or_unpublished"] = not out["exact"]
+    out["note"] = "Orochi no publica binarios: identificación por conjunto de sitios (offset + símbolo Sail), no por hash. Un fork o un build local puede diferir."
+    return out
 
 # ----------------------------------------------------------------------------------------------- patches
 def parse_ips(data: bytes):
@@ -621,11 +656,11 @@ def diff_ranges(a: bytes, b: bytes, limit=4096):
 # ----------------------------------------------------------------------------------------------- main analysis
 SLOT_ORDER = ["rtld", "main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "subsdk4", "subsdk5", "subsdk6", "subsdk7", "subsdk8", "subsdk9", "sdk"]
 
-def analyze(root: Path, reference_main: Path | None = None):
+def analyze(root: Path, reference_main: Path | None = None, detail: bool = False):
     root = validate_root(root)
     rep = {"tool": TOOL, "input": "copia local (ruta omitida)", "title": TITLE, "expected_build_id": BUILD_ID,
            "verified_on_hardware": False, "load_order_verified": False, "warnings": [], "files": {}, "modules": {},
-           "patches": [], "conflicts": [], "info": []}
+           "patches": [], "conflicts": [], "info": [], "detail": detail}
     for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "Orochi", "switch", "config"):
         files = [{"path": r, "bytes": os.lstat(p).st_size, "sha256": sha256(p)} for r, p in safe_walk(root, rel)]
         if files or rel in (f"atmosphere/contents/{TITLE}",): rep["files"][rel] = files
@@ -685,9 +720,23 @@ def analyze(root: Path, reference_main: Path | None = None):
                  sd_paths=paths, mount_names=mounts, symbol_hook_strings=syms[:100])
         sail_used, sail_db = sail_symbols(img, hc["consts"])
         import_calls = {n: symbol_offset(n) for n in imports if symbol_offset(n) is not None}
+        rev = {}
+        for n, o in SYMBOL_MAP.items(): rev.setdefault(o, n)
+        site_name = {x["off"]: x["name"] for x in ENGINE_SITES}
+        def name_of(o): return site_name.get(o) or ENGINE_CALLS.get(o) or rev.get(o) or ""
+        m["hook_sites_named"] = {hex(o): name_of(o) for o in sorted(set(hc["high"]) | set(hc["medium"]) | set(sail_used.values()))}
+        hooked_calls = sorted(o for o in set(hc["high"]) | set(hc["medium"]) | set(sail_used.values()) if o in ENGINE_CALLS and o not in site_name)
+        called_calls = sorted(o for o in set(hc["calls"]) | set(import_calls.values()) if o in ENGINE_CALLS)
+        m["engine_called_functions_hooked"] = {hex(o): ENGINE_CALLS[o] for o in hooked_calls}
+        m["engine_called_functions_also_called"] = {hex(o): ENGINE_CALLS[o] for o in called_calls}
+        if detail:
+            m["detail"] = {"segment_sha256": img.seg_hashes(),
+                           "imports": sorted(imports)[:500], "exports_count": len(exports), "main_offsets_low": [hex(o) for o in hc["low"]][:500],
+                           "main_data_refs": [hex(o) for o in hc["mem"]][:500], "main_calls_all": [hex(o) for o in hc["calls"]][:500],
+                           "data_table_offsets": [hex(o) for o in hc["tables"]][:500], "sail_db_entries": len(sail_db)}
         m.update(sail_symbol_lookups={n: hex(o) for n, o in sorted(sail_used.items())}, sail_db_entries=len(sail_db) + len(sail_used),
                  main_functions_called_by_symbol={n: hex(o) for n, o in sorted(import_calls.items())})
-        orochi = identify_orochi(hc["high"], strs, syms)
+        orochi = identify_orochi(hc["high"], strs, syms, sail_used.keys())
         if orochi:
             m["orochi"] = orochi
             rep["info"].append({"topic": "Orochi (semántica)", "detail": f"{slot}: Orochi sustituye el contenido del Remix 20 (stage 107, entrada 0x416220) y registra cada StageFactory::create; "
@@ -710,6 +759,11 @@ def analyze(root: Path, reference_main: Path | None = None):
         if db_offs:
             rep["info"].append({"topic": "base de símbolos Sail", "detail": f"{label}: {len(db_offs)} símbolos en la base Sail (disponibles, no necesariamente usados); se ignoran como tablas"})
         site_conflicts(label, [(o, o + ENVELOPE, "hook o búsqueda por símbolo Sail " + n) for n, o in sail_used.items()], "media", rep["conflicts"])
+        for o in hooked_calls:
+            conf = "alta" if o in hc["high"] else "media"
+            rep["conflicts"].append({"severity": "MEDIA", "source": label, "what": f"engancha {ENGINE_CALLS[o]}, función que el motor LLAMA: nuestras llamadas pasan por su hook",
+                                     "range": [hex(o), hex(o + ENVELOPE)], "engine_site": ENGINE_CALLS[o], "engine_off": hex(o),
+                                     "category": "llamadas del motor", "kind": "hooked_engine_call", "confidence": conf})
         for n, o in sorted(import_calls.items()):
             for es in ENGINE_SITES:
                 if es["kind"] == "hook" and es["off"] == o:
@@ -780,7 +834,31 @@ def analyze(root: Path, reference_main: Path | None = None):
     rep["conflicts"] = sorted(uniq, key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
     rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
     rep["engine_sites_checked"] = len(ENGINE_SITES)
+    rep["missing_inventory"] = missing_inventory(rep)
     return rep
+
+def missing_inventory(rep):
+    """What this static report cannot establish; each item says how to close it."""
+    miss = []
+    mods = rep["modules"]
+    if "main" not in mods: miss.append({"item": "exefs/main ausente en la copia", "how": "copiar atmosphere/contents/0100D9F01D474000/exefs completo (si no hay main, el juego usa el original: indicarlo)"})
+    elif mods["main"].get("known", "").startswith("desconocido"):
+        miss.append({"item": "main modificado con hash desconocido", "how": "repetir con --reference-main <main original> para obtener los rangos cambiados"})
+    for slot, m in mods.items():
+        if m.get("error"): miss.append({"item": f"{slot}: no se pudo analizar ({m['error'][:80]})", "how": "comprobar que la copia es íntegra; si es otro formato, indicarlo"})
+        elif slot != "main" and not m.get("groove_engine") and not m.get("hook_sites_high") and not m.get("sail_symbol_lookups"):
+            miss.append({"item": f"{slot} ({m.get('module_name')}): sin instalador de hooks reconocido", "how": "repetir con --detail; si sigue vacío, sus hooks requieren revisión manual"})
+        o = m.get("orochi")
+        if o and not o["exact"]:
+            miss.append({"item": f"{slot}: Orochi no coincide con ninguna versión pública (más cercana {o['closest_public_commit']})",
+                         "how": "indicar origen (fork/release/commit) y adjuntar la primera línea de sdmc:/Orochi/log.txt; repetir con --detail"})
+    if "atmosphere/exefs_patches" not in rep["files"]: miss.append({"item": "atmosphere/exefs_patches no copiado", "how": "copiar la carpeta completa (aunque esté vacía, indicarlo)"})
+    if not rep["files"].get("Orochi") and any(m.get("orochi") for m in mods.values()):
+        miss.append({"item": "carpeta Orochi/ de la SD no copiada", "how": "copiar sd:/Orochi/ (log) para fechar la versión"})
+    if "groove" not in rep["files"]: miss.append({"item": "sd:/groove no copiado", "how": "copiar sd:/groove completo (levels, slots.json, saves)"})
+    miss.append({"item": "orden real de inicialización de módulos", "how": "no se obtiene de forma estática; se acredita en la fase 2 (líneas 'already hooked' del motor) o con el log de Orochi"})
+    miss.append({"item": "versión de Atmosphère/firmware y estado de LayeredFS", "how": "indicarlo en texto (I7)"})
+    return miss
 
 def render_md(rep):
     L = ["# Informe de compatibilidad Groove Engine (análisis estático, NO validado en hardware)", "",
@@ -797,6 +875,16 @@ def render_md(rep):
                  + (f" · Orochi≈{m['orochi']['closest_public_commit']} (exacto={m['orochi']['exact']})" if m.get("orochi") else "")
                  + (f" · main conocido: {m.get('known')}" if slot == "main" else "")
                  + (f" · hooks(alta)={len(m.get('hook_sites_high', []))} montajes={m.get('mount_names')}" if slot != "main" else ""))
+    for slot, m in rep["modules"].items():
+        o = m.get("orochi")
+        if o:
+            L += ["", f"## Orochi en {slot}", "", f"Más cercana: `{o['closest_public_commit']}` ({o['date']}) · exacta={o['exact']} · faltan={o['missing']} · extra={o['extra_in_binary']} · movidos={o['possibly_moved']}",
+                  f"Hooks por símbolo: {o['symbol_hooks']} (faltan {o['symbol_hooks_missing']}, extra {o['symbol_hooks_extra']})", "",
+                  "| Commit | Fecha | Coinciden | Faltan | Extra |", "|---|---|---|---|---|"]
+            L += [f"| {v['commit']} | {v['date']} | {v['matched']}/{v['of']} | {len(v['missing'])} | {len(v['extra'])} |" for v in o["per_version"]]
+        if m.get("engine_called_functions_hooked") or m.get("engine_called_functions_also_called"):
+            L += ["", f"Funciones que el motor llama: enganchadas por {slot}: {m.get('engine_called_functions_hooked')}; también llamadas: {m.get('engine_called_functions_also_called')}"]
+    L += ["", "## Falta en el inventario", ""] + [f"- {x['item']} → {x['how']}" for x in rep["missing_inventory"]]
     L += ["", "## Información", ""] + [f"- {i['topic']}: {i['detail']}" for i in rep["info"]]
     L += ["", "## Avisos", ""] + [f"- {w}" for w in rep["warnings"]]
     L += ["", "Nada de este informe certifica compatibilidad: `verified_on_hardware=false`, `load_order_verified=false`."]
@@ -807,10 +895,11 @@ def main(argv=None):
     ap.add_argument("copy", type=Path, help="raíz de la COPIA de la SD en el PC (contiene atmosphere/)")
     ap.add_argument("--out", type=Path, required=True, help="carpeta NUEVA fuera de la copia")
     ap.add_argument("--reference-main", type=Path, help="opcional: main original (NSO/ELF/imagen plana) para diferenciar un main modificado")
+    ap.add_argument("--detail", action="store_true", help="añade por módulo hashes por segmento, imports y todas las referencias a main (sigue sin bytes)")
     a = ap.parse_args(argv)
     try:
         out = check_output(a.out, [a.copy, a.reference_main.parent if a.reference_main else None])
-        rep = analyze(a.copy, a.reference_main)
+        rep = analyze(a.copy, a.reference_main, a.detail)
     except InputError as e:
         print("ERROR:", e, file=sys.stderr); return 2
     out.mkdir(parents=True, exist_ok=True)

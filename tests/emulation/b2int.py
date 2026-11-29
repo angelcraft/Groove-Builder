@@ -486,6 +486,78 @@ def custom_retry(slot="A"):
     assert not m.breaks and not m.nullcalls and not h.unmapped
     return {"first_generation": generation, "second_generation": m.b2()["gen"]}
 
+# ---------------------------------------------------------------- audit (GE-152, Grok, t172u): foreign modules (Orochi/HoopDX)
+FOREIGN_SITES = {0x139140: "startupBGM", 0x4D9DC0: "initSubScene/queuePreload", 0x217960: "SceneRing::hoop", 0x514D70: "SeqThread::wait",
+                 0x137050: "InitGameplay (our V0 hook site)"}
+def _count_orig_initgameplay(h):
+    """Entries into the ORIGINAL InitGameplay body: real code continues at +4 after the relocated first instruction
+    (pre-skip there so a synthetic stage never runs native code)."""
+    hits = []
+    def skip_body(hh, a):
+        # undo the relocated prologue `stp x29, x30, [sp, #-0x30]!` (0xA9BD7BFD) before returning to the caller
+        sp = hh.mu.reg_read(UC_ARM64_REG_SP)
+        hh.mu.reg_write(UC_ARM64_REG_X29, hh.rq(sp)); hh.mu.reg_write(UC_ARM64_REG_LR, hh.rq(sp + 8))
+        hh.mu.reg_write(UC_ARM64_REG_SP, sp + 0x30)
+        hits.append((hh.phase, a[0], a[1])); return 0
+    assert struct.unpack_from("<I", h.img, 0x137050)[0] == 0xA9BD7BFD
+    h.pre[0x137054] = skip_body
+    if not h.is_real(0x137054): h.add_real_range(0x137054, 0x137058)
+    h.mu.ctl_remove_cache(G + 0x137000, G + 0x137100)
+    return hits
+def foreign_initgameplay(slot="A"):
+    """Orochi dd58f3f's Remix 20 chart calls Stage::FUN_7100137050 (InitGameplay) by Sail import, i.e. from a foreign
+    module with LR outside main. Outside a Groove session (and after a returned one) our V0 hook must be a pure
+    passthrough: the original runs exactly once with the caller's arguments, no fault, no safe-stop, no SD write."""
+    env = Env("R21", v0=True); h, m = env.h, env.m; st = {}
+    files0 = m.sd.files(); blob0 = blob(env); hits = _count_orig_initgameplay(h)
+    foreign = h.alloc(0x3000)                                     # stands for Orochi's StageRemix20 object
+    mp = v0_map(env); map_init(env, mp)
+    h.phase = "foreign:no-session"; f0 = h.call(m.a("groove_v0_fault"))
+    h.call(0x137050, foreign, 0)
+    st["no_session"] = {"orig": [(p, hex(a0), a1) for p, a0, a1 in hits], "faults": h.call(m.a("groove_v0_fault")) - f0}
+    hits.clear()
+    assert len(confirm(env, mp, slot)) == 1; h.call(MAP_DTOR, mp)
+    b = env.build(); assert env.run_to_finish(b, "5gMRunE") is not None
+    st["in_session_orig"] = len(hits)
+    assert ok_teardown(env.destroy(b)); map_back(env, mp); hits.clear()
+    h.phase = "foreign:after-session"; f1 = h.call(m.a("groove_v0_fault"))
+    h.call(0x137050, foreign, 0)
+    st["after_session"] = {"orig": [(p, hex(a0), a1) for p, a0, a1 in hits], "faults": h.call(m.a("groove_v0_fault")) - f1}
+    st["foreign_ptr"] = hex(foreign); st["breaks"] = len(m.breaks); st["nullcalls"] = dict(m.nullcalls)
+    files1 = m.sd.files()
+    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith(f"{ROOT}/log/"))
+    st["blob_changed"] = [i for i, (x, y) in enumerate(zip(blob0, blob(env))) if x != y and not (0x560 - 0x548 <= i < 0x564 - 0x548)]
+    return st
+def foreign_initgameplay_in_session(slot="A"):
+    """Informative: a foreign InitGameplay on ANOTHER stage while our session is in play (not reachable in the normal
+    flow: one stage at a time). Records orig/faults; requires no crash/safe-stop and a clean teardown."""
+    env = Env("R21", v0=True); h, m = env.h, env.m; st = {}; hits = _count_orig_initgameplay(h)
+    mp = v0_map(env); map_init(env, mp); assert len(confirm(env, mp, slot)) == 1; h.call(MAP_DTOR, mp)
+    b = env.build(); env.tick(b, 2); hits.clear()
+    h.phase = "foreign:in-session"; f0 = h.call(m.a("groove_v0_fault")); other = h.alloc(0x3000)
+    h.call(0x137050, other, 0)
+    st["orig"] = len(hits); st["faults"] = h.call(m.a("groove_v0_fault")) - f0; st["breaks"] = len(m.breaks)
+    td = env.destroy(b); st["teardown_ok"] = ok_teardown(td); st["teardown"] = {k: td[k] for k in ("returned", "safe_stop", "stage_freed", "seq_freed", "late_access", "global_list_has_stage")}
+    st["b2_after"] = m.b2(); st["v0_log"] = [l for l in (m.sdlog() + m.log()).splitlines() if "v0:" in l or "SAFE" in l or "B2" in l][-8:]
+    return st
+def foreign_wrappers(slot="A"):
+    """Foreign passthrough wrappers (an Orochi/HoopDX trampoline that calls orig) on the four call-only sites and our
+    InitGameplay site: phases in which each is reached during a Custom Remix session with one pause Retry, both B2
+    teardowns and the map return. Emulator coverage only (cooperative scheduler, partial native code)."""
+    env = Env("R21", v0=True); h, m = env.h, env.m; seen = collections.defaultdict(collections.Counter)
+    for off in FOREIGN_SITES:
+        prev = h.pre.get(off)
+        def wrap(hh, a, off=off, prev=prev):
+            seen[hex(off)][hh.phase.split(":")[0]] += 1
+            return prev(hh, a) if prev else None
+        h.pre[off] = wrap
+    mp = v0_map(env); map_init(env, mp); assert len(confirm(env, mp, slot)) == 1; h.call(MAP_DTOR, mp)
+    b = env.build(); env.tick(b, 2); native_retry(env, b)
+    t1 = env.destroy(b); b2 = env.build(); assert env.run_to_finish(b2, "5gMRunE") is not None
+    t2 = env.destroy(b2); cur = map_back(env, mp)
+    return {"seen": {FOREIGN_SITES[int(k, 16)]: dict(v) for k, v in seen.items()}, "teardowns_ok": ok_teardown(t1) and ok_teardown(t2),
+            "cursor": tuple(cur[:3]), "breaks": len(m.breaks), "faults": h.call(m.a("groove_v0_fault"))}
+
 # ---------------------------------------------------------------- audit (GE-152, Grok): pause Retry -> SAME Custom Remix
 def native_retry(env, b, recognized=True):
     """Native pause Retry 0x133024: flags|=1, setNextScene(seq, *(seq+8), 0); SceneMgr picks the request (mgr+0x18)."""
@@ -718,6 +790,18 @@ if "error" not in r:
     if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
     else: check(r["runs"][0]["phase_after_return"] == 4 and r["runs"][1]["launches"] == 0 and r["runs"][2]["launches"] == 0, r["tag"] + ": persistent profile must keep the Pending session " + str(r["runs"]))
     check(r["sd_changed"] == [] and r["faults"] == 0 and r["breaks"] == 0, r["tag"] + ": SD/faults/breaks " + str({k: r[k] for k in ("sd_changed", "faults", "breaks")}))
+# foreign-module interactions (GE-152 t172u)
+r = case("Foreign/InitGameplay from another module outside session (Orochi R20)", foreign_initgameplay)
+if "error" not in r:
+    ok = lambda x: len(x["orig"]) == 1 and x["orig"][0][1] == r["foreign_ptr"] and x["orig"][0][2] == 0 and x["faults"] == 0
+    check(ok(r["no_session"]) and ok(r["after_session"]), r["tag"] + ": not a pure passthrough " + str({k: r[k] for k in ("no_session", "after_session")}))
+    check(r["breaks"] == 0 and r["sd_changed"] == [] and r["blob_changed"] == [] and not r["nullcalls"], r["tag"] + ": side effects")
+r = case("Foreign/InitGameplay on another stage during session (informative)", foreign_initgameplay_in_session)
+if "error" not in r:
+    check(r["breaks"] == 0 and r["teardown_ok"] and r["orig"] == 0 and r["faults"] == 1, r["tag"] + ": expected fail-closed (orig skipped, one fault), clean teardown " + str(r))
+r = case("Foreign/passthrough wrappers on 0x139140 0x4D9DC0 0x217960 0x514D70 0x137050", foreign_wrappers)
+if "error" not in r:
+    check(r["teardowns_ok"] and tuple(r["cursor"]) == tuple(SLOTS["A"]) and r["breaks"] == 0 and r["faults"] == 0, r["tag"] + ": session with wrappers " + str(r))
 for r in R:
     print(r["tag"], "|", "ERROR " + r["error"] if "error" in r else "ok")
     if os.environ.get("B2INT_VERBOSE"): print(json.dumps({k: v for k, v in r.items() if k != "tb"}, default=str)[:3000]); print(r.get("tb", ""))

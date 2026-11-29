@@ -336,3 +336,10 @@ de cada perfil corresponden a la auditoría anterior. Falta una cota de pila que
 incluya originales y servicios y la revisión efectiva de coexistencia de Grokki.
 GE-155 debe acreditar staging y restauración antes del ZIP de instalación.
 Ninguna sesión física en esta revisión. El kit offline carece de árbol SD.
+
+## Grok t172u (2026-11-29) — análisis del informe del propietario, cuatro direcciones, compat_analyze/2
+
+- `reports/GE-151/COMPAT_USER_ANALYSIS.md`: 0x139140/0x4D9DC0/0x217960/0x514D70 (funciones que llamamos), casos
+  `Foreign/*` en `b2int.py` (65/65 en ambos perfiles sobre `18c5ab1`), lista de inventario que falta.
+- `compat_analyze/2`: `--detail`, comparación con las 8 versiones de Orochi, símbolos Sail, `ENGINE_CALLS`,
+  `missing_inventory`. §1 del análisis pendiente del resumen saneado del bloque `orochi` del informe.

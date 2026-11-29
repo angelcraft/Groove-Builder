@@ -17,6 +17,8 @@ ejecuta en el PC sobre una **copia** de la SD, nunca contra la consola, y no esc
    ```
 
    - `--out` debe ser una carpeta **nueva**, fuera de la copia. Nunca sobrescribe nada.
+   - Recomendado en la segunda ejecución: `--detail` (hashes por segmento, imports y todas las referencias a `main`
+     de cada módulo; sigue sin bytes).
    - Opcional: `--reference-main <main original>` si se conserva el `main` sin parchear (por ejemplo el `BASE` de
      HoopDX); así se listan todos los rangos que difieren.
 3. **Enviar sólo** `D:\informe-compat\compat_report.json` (y si se quiere `compat_report.md`).
@@ -33,7 +35,9 @@ ejecuta en el PC sobre una **copia** de la SD, nunca contra la consola, y no esc
 | Llamadas por símbolo | imports Sail con offset conocido; si llaman a una función que el motor engancha, se avisa (nuestro hook corre dentro de su flujo) |
 | Tablas | offsets exactos de nuestros sitios en datos del módulo (se excluye la base de símbolos Sail) |
 | Parches | IPS/IPS32 (estrictos: truncado, RLE, EOF) y pchtxt; sólo cuentan los del Build ID exacto |
-| Orochi | se identifica por **conjunto de sitios**, comparado con todas las versiones públicas (`dd58f3f` … `84bfcec`); `exact=false` indica fork o versión no pública |
+| Orochi | se identifica por **conjunto de sitios y símbolos Sail**, comparado con las 8 versiones públicas (`per_version`); sitios añadidos/quitados/movidos; `fork_or_unpublished` si no hay coincidencia exacta |
+| Funciones que el motor llama | 102 funciones (`sigs.hpp` `hookSite=false` + `cuefns.hpp`): si un módulo las engancha, MEDIA (nuestras llamadas pasan por su hook) |
+| Falta en el inventario | `missing_inventory`: qué no se pudo establecer y cómo cerrarlo |
 | HoopDX | `main` parcheado (por hash y rangos) o módulo `HoopDX`/`MenuColumn` (por nombre y sitios) |
 | SD | nombres de montaje y rutas `xxx:/…` de cada módulo; choque con `ht3sd:` o con `sd:/groove/` |
 | Recursos | imports de hilos, TLS, heap y FS; SVC usados |

@@ -37,7 +37,7 @@ def make_nso(text, rodata, data=b"", build_id=b"", compress=True, hashes=True):
 
 def words(ws): return b"".join(struct.pack("<I", w) for w in ws)
 
-def hakkun_like(sites, single=(), name=b"FakeMod", strs=()):
+def hakkun_like(sites, single=(), name=b"FakeMod", strs=(), syms=()):
     """hkMain: x19 = main base; installAt(base+off) for each site (same installer target) + writeBranch once."""
     code = [LDR_X19]; inst = 0x800; wb = 0x900
     for off in sites:
@@ -47,6 +47,8 @@ def hakkun_like(sites, single=(), name=b"FakeMod", strs=()):
     for off in single:
         code += [movz(9, off & 0xFFFF), movk(9, off >> 16, 1), add_reg(0, 19, 9)]
         code.append(bl(len(code) * 4, wb))
+    for n in syms:                                   # Sail installAtSym: murmur3 of the mangled name as a code constant
+        hsh = ca.murmur3_32(n.encode()); code += [movz(0, hsh & 0xFFFF), movk(0, hsh >> 16, 1)]
     code.append(RET)
     text = words(code).ljust(0x1000, b"\0")
     ro = struct.pack("<II", 0, len(name)) + name + b"\0" + b"\0".join(s.encode() for s in strs) + b"\0"
@@ -114,6 +116,23 @@ class Extraction(unittest.TestCase):
             if hook or off in by_off:
                 self.assertIn(off, by_off, hex(off)); self.assertEqual(by_off[off]["words"], (w0, w1), hex(off))
 
+class EngineCalls(unittest.TestCase):
+    def test_engine_calls_match_headers(self):
+        sigs = (ROOT / "engine/src/sigs.hpp").read_text(); cue = (ROOT / "engine/src/cuefns.hpp").read_text()
+        want = {}
+        for n, o, h in re.findall(r'\{"([^"]+)", (0x\w+), 0x\w+, 0x\w+, (true|false)\}', sigs):
+            if h == "false": want.setdefault(int(o, 16), n)
+        for o, n in re.findall(r'\{\d+, (0x[0-9A-Fa-f]+), 0x\w+, 0x\w+\},\s*//\s*(\S+)', cue): want.setdefault(int(o, 16), "cue:" + n)
+        self.assertEqual(ca.ENGINE_CALLS, want)
+    def test_orochi_fork_diff(self):
+        # a dd58f3f-like set with 0x509E10 moved by +0x20 and one new site: closest dd58f3f, not exact, moved pair reported
+        strs = ["=== Orochi Initialised! ==="]
+        o = ca.identify_orochi([0x416220, 0x4EFE80, 0x509E30, 0x50CBA0, 0x514D70], strs, [], ["_ZN12StageFactory6createEjyjjjjj"])
+        self.assertEqual(o["closest_public_commit"], "dd58f3f"); self.assertFalse(o["exact"]); self.assertTrue(o["fork_or_unpublished"])
+        self.assertEqual(o["possibly_moved"], [["0x509e10", "0x509e30"]]); self.assertIn("0x514d70", o["extra_in_binary"])
+        self.assertEqual(len(o["per_version"]), len(ca.OROCHI_VERSIONS))
+        self.assertTrue(ca.identify_orochi([0x416220, 0x4EFE80, 0x509E10, 0x50CBA0], strs, [], ["_ZN12StageFactory6createEjyjjjjj"])["exact"])
+
 class SailSymbols(unittest.TestCase):
     def test_murmur_reference(self):
         self.assertEqual(ca.murmur3_32(b""), 0)
@@ -138,7 +157,8 @@ class EndToEnd(unittest.TestCase):
         return rc, (json.loads((out / "compat_report.json").read_text()) if rc == 0 else None), out
     def test_conflicts_and_sanitized(self):
         with tempfile.TemporaryDirectory() as t:
-            ora = hakkun_like([0x50CBA0, 0x509E10, 0x4EFE80, 0x416220], strs=["=== Orochi Initialised! ===", "sdmc:/Orochi/log.txt"], name=b"Orochi")
+            ora = hakkun_like([0x50CBA0, 0x509E10, 0x4EFE80, 0x416220], strs=["=== Orochi Initialised! ===", "sdmc:/Orochi/log.txt"], name=b"Orochi",
+                              syms=["_ZN12StageFactory6createEjyjjjjj"])
             late = hakkun_like([0x5096F0, 0x420C40], strs=["ht3sd:/groove/x"], name=b"LateMod")
             root = sd(t, {"main": fake_main(changed=[0x1CC420]), "subsdk1": ora, "subsdk5": late},
                       {"Legacy/%s.ips" % ca.BUILD_ID: ips([(0xAE07B8 + 9 * 0x28, b"\1" * 8)]), "Other/0123456789ABCDEF.ips": ips([(0x5096F0, b"\0" * 4)]),
@@ -163,6 +183,20 @@ class EndToEnd(unittest.TestCase):
             for m in rep["modules"].values(): self.assertNotIn("bytes_dump", m)
             # outputs are never overwritten
             self.assertEqual(ca.main([str(root), "--out", str(out)]), 2)
+    def test_hooked_engine_call_and_detail(self):
+        with tempfile.TemporaryDirectory() as t:
+            mod = hakkun_like([0x514D70, 0x139140, 0x4EFE80], strs=["sdmc:/Recorder/log.txt"], name=b"Recorder")
+            root = sd(t, {"main": fake_main(), "subsdk1": mod})
+            rc, rep, out = self.run_tool(root, ["--detail"])
+            self.assertEqual(rc, 0)
+            m = rep["modules"]["subsdk1"]
+            self.assertEqual(m["engine_called_functions_hooked"], {"0x139140": "playBgm", "0x514d70": "wait"})
+            self.assertEqual(m["hook_sites_named"]["0x4efe80"], "GetMessage (title hook)")
+            self.assertIn("text", m["detail"]["segment_sha256"])
+            c = [x for x in rep["conflicts"] if x["kind"] == "hooked_engine_call"]
+            self.assertEqual(sorted(x["engine_off"] for x in c), ["0x139140", "0x514d70"])
+            self.assertTrue(any("orden real" in x["item"] for x in rep["missing_inventory"]))
+            self.assertNotIn(t, (out / "compat_report.json").read_text())
     def test_rejections(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(ca.main([str(Path(t) / "nope"), "--out", str(Path(t) / "o1")]), 2)
