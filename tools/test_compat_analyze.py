@@ -200,7 +200,8 @@ class EndToEnd(unittest.TestCase):
     def test_reanalyze_v1_report(self):
         # a v1-shaped report (as produced before ENGINE_CALLS existed): recorder-like Orochi derivative, retail main
         v1 = {"tool": "groove compat_analyze/1", "exefs_slots": ["main", "subsdk1", "main.npdm", "NOTE.txt"], "presumed_init_order": ["subsdk1"],
-              "files": {"atmosphere/contents/0100D9F01D474000": [{"path": "atmosphere/contents/0100D9F01D474000/romfs.off/x", "bytes": 1, "sha256": "0" * 64}]},
+              "files": {"atmosphere/contents/0100D9F01D474000": [{"path": "atmosphere/contents/0100D9F01D474000/romfs.off/x", "bytes": 1, "sha256": "0" * 64},
+                                                                  {"path": "atmosphere/contents/0100D9F01D474000/exefs/main.npdm", "bytes": 1, "sha256": "2" * 64}]},
               "patches": [], "conflicts": [], "summary": {"ALTA": 0, "MEDIA": 0, "BAJA": 0, "INFO": 0},
               "modules": {"main": {"slot": "main", "sha256": "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e", "bytes": 1, "format": "NSO0",
                                    "build_id": ca.BUILD_ID + "0" * 24, "engine_sites_changed": []},
@@ -222,7 +223,25 @@ class EndToEnd(unittest.TestCase):
         info = json.dumps(rep["info"], ensure_ascii=False)
         self.assertIn("NOTE.txt", info); self.assertIn("romfs.off", info); self.assertIn("0x12dd60", info)
         self.assertNotIn("Remix 20", info)                                        # no dd58f3f semantics for a derivative
+        self.assertIn("main.npdm desconocido", info)
         self.assertNotIn("subsdk1", [k for k in rep["modules"] if k == "NOTE.txt"])
+    def test_recorder_headers(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t); (root / "Orochi").mkdir()
+            (root / "Orochi/groove-recorder-5.v2").write_bytes(b"OROCHIV2" + bytes(32) + b"# session boundary\nGROOVE_SESSION3 5 19200000 1 1 1 1 1 1 1 1 84\n"
+                b"GROOVE_DIAG native_hooks attached=1 evaluated=1 dispatched=1 advanced=1 rearmed=1\nGROOVE_REC2 secret 1 2\n")
+            (root / "Orochi/groove-recorder-6.v2").write_bytes(b"GROOVE_SESSION3 6 19200000 1 0 1 1 1 1 1 1 40\n")
+            (root / "Orochi/other.txt").write_bytes(b"GROOVE_SESSION3 7 1 1 1 1 1 1 1 1 1 1\n")
+            r = ca.recorder_headers(root)
+        self.assertEqual(len(r), 2)
+        self.assertTrue(r[0]["matches_a190d14_full_install"]); self.assertFalse(r[1]["matches_a190d14_full_install"])
+        self.assertEqual((r[1]["wait"], r[1]["gameplay"]), (0, 40))
+        self.assertNotIn("secret", json.dumps(r)); self.assertNotIn("19200000", json.dumps(r))
+
+    def test_npdm_known(self):
+        self.assertIn("Recorder", ca.npdm_info("f9e0f4945021c5ed75adee90a96642fbf18a6e418a744a746ee9061c363ad127")["detail"])
+        self.assertIn("original", ca.npdm_info("9ac7be05fbefa81857e23f43b905ba4efad38f948b02bfc842b844b9b6edd5cd")["detail"])
+
     def test_rejections(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(ca.main([str(Path(t) / "nope"), "--out", str(Path(t) / "o1")]), 2)

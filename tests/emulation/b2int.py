@@ -549,6 +549,78 @@ def foreign_wrappers(slot="A"):
     return {"seen": {FOREIGN_SITES[int(k, 16)]: dict(v) for k, v in seen.items()}, "teardowns_ok": ok_teardown(t1) and ok_teardown(t2),
             "cursor": tuple(cur[:3]), "breaks": len(m.breaks), "faults": h.call(m.a("groove_v0_fault"))}
 
+# ---------------------------------------------------------------- audit (GE-152, Grok, t175u): Orochi Recorder model
+# Hook logic of angelcraft/Orochi experiment/groove-recorder-all-games a190d14 (src/groove_recorder.cpp,
+# src/groove_gameplay_hooks.inc), modelled per hook instead of a bare passthrough:
+#  * every hook forwards the SAME arguments to orig and returns orig's value (void hooks: nothing);
+#  * record() = Contexts::snapshot (32 atomic slots, no lock) + windowToken(ptr) (hash, never dereferenced)
+#    + Buffer<4096>::push: atomic_flag TRY-lock, a busy or full queue DROPS the event (never blocks, no allocation);
+#  * order: wait/sfx/bgm/initSubScene/enableCues record BEFORE orig; StageFactory::create/appendThread/attach/rearm AFTER;
+#  * the 84 gameplay hooks and dispatchInput open a Contexts::Scope: a Frame on the CALLER's stack linked from a
+#    per-OS-thread slot, unlinked when the hook returns. A Frame still linked when its thread exits or is destroyed
+#    leaves the slot pointing into a dead stack (read on the next Scope of a thread with the same TLS address).
+# The writer thread (100 ms poll, file open/write/close per batch) is modelled as holding the queue lock during the
+# teardown phases (pessimistic): pushes must then drop, not wait.
+RECORDER_SITES = {0x488940: ("stage", "after"), 0x514D70: ("wait", "before"), 0x12BFF0: ("sfx", "before"),
+                  0x139140: ("bgm", "before"), 0x4D9DC0: ("initSubScene", "before"), 0x4DAA70: ("enableCues", "before"),
+                  0x5153A0: ("appendThread", "after"), 0x12DD60: ("attachWindow", "after"), 0x12E180: ("evaluateWindow", "around"),
+                  0x12A690: ("dispatchInput", "scope"), 0x12DE60: ("advanceWindow", "around"), 0x12E020: ("rearmWindow", "after"),
+                  0x50CBA0: ("init", "around")}
+RECORDER_GAMEPLAY = [0x146120, 0x146B50, 0x147CD0, 0x1473A0, 0x14A3E0, 0x15A560, 0x15AF40, 0x15B2E0, 0x15AB00, 0x1601D0, 0x1608F0,
+    0x1646F0, 0x164B70, 0x1632D0, 0x1634D0, 0x163B30, 0x1634F0, 0x1642F0, 0x178880, 0x178DC0, 0x17BFC0, 0x17C770, 0x17D0D0, 0x181C70,
+    0x181210, 0x182460, 0x18D3F0, 0x1A4070, 0x1A48C0, 0x1A50B0, 0x1A89E0, 0x1A82F0, 0x1A9120, 0x1AB410, 0x1ABCB0, 0x1AF800, 0x1B1FC0,
+    0x1B24D0, 0x1B54C0, 0x1B5A60, 0x1B60F0, 0x1B8DB0, 0x1B8F70, 0x1DB630, 0x1DC030, 0x1DBBC0, 0x204970, 0x205030, 0x2057D0, 0x209B80,
+    0x20A170, 0x20BF90, 0x20C190, 0x217960, 0x223350, 0x222FA0, 0x226AA0, 0x2276A0, 0x22AD50, 0x22AFF0, 0x22E330, 0x22E6D0, 0x246760,
+    0x246B80, 0x246FF0, 0x248B70, 0x255100, 0x254A70, 0x2556C0, 0x278FE0, 0x27DBA0, 0x27E130, 0x27E6C0, 0x27EC00, 0x2AA6F0, 0x2AA4F0,
+    0x2AA2F0, 0x2A9B00, 0x2A9900, 0x2A9700, 0x23DB30, 0x23D600, 0x23D790, 0x23D920]
+def foreign_recorder(slot="A"):
+    env = Env("R21", v0=True); h, m, S = env.h, env.m, env.S
+    rec = {"pushed": collections.Counter(), "dropped_busy": collections.Counter(), "args_changed": 0, "derefs": 0}
+    busy = {"on": False}; ring = collections.deque(maxlen=None); CAP = 4096
+    open_scopes = []                                  # [thread, entry_sp, lr, site]
+    lr_hooked = set(); leaked = []
+    def push(kind):
+        ph = h.phase.split(":")[0]
+        if busy["on"]: rec["dropped_busy"][ph] += 1; return
+        if len(ring) >= CAP: rec["dropped_busy"]["full"] += 1; return
+        ring.append((kind, ph)); rec["pushed"][(kind, ph)] += 1
+    def on_ret(uc, addr, size, ud):
+        sp = uc.reg_read(UC_ARM64_REG_SP)
+        for i in range(len(open_scopes) - 1, -1, -1):
+            t, esp, lr, site = open_scopes[i]
+            if lr == addr and esp == sp and t == S.cur:
+                kind = RECORDER_SITES.get(site, ("gameplay", "scope"))[0]
+                del open_scopes[i]; push(kind + ":after"); return
+    def hook_return(site, kind):
+        lr = h.mu.reg_read(UC_ARM64_REG_LR); sp = h.mu.reg_read(UC_ARM64_REG_SP)
+        open_scopes.append([S.cur, sp, lr, site])
+        if lr not in lr_hooked: lr_hooked.add(lr); h.mu.hook_add(UC_HOOK_CODE, on_ret, begin=lr, end=lr)
+    sites = dict(RECORDER_SITES); sites.update({o: ("gameplay", "scope") for o in RECORDER_GAMEPLAY})
+    for off, (kind, when) in sites.items():
+        prev = h.pre.get(off)
+        def wrap(hh, a, off=off, kind=kind, when=when, prev=prev):
+            before = list(a)
+            if when in ("before", "around"): push(kind)
+            if when in ("after", "around", "scope"): hook_return(off, kind)
+            if [hh.mu.reg_read(r) for r in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3)] != before[:4]:
+                rec["args_changed"] += 1
+            return prev(hh, a) if prev else None
+        h.pre[off] = wrap
+    mp = v0_map(env); map_init(env, mp); assert len(confirm(env, mp, slot)) == 1; h.call(MAP_DTOR, mp)
+    b = env.build(); env.tick(b, 2); native_retry(env, b)
+    busy["on"] = True; t1 = env.destroy(b); busy["on"] = False
+    leaked.append(("after first teardown", [(t, hex(site)) for t, _, _, site in open_scopes]))
+    b2 = env.build(); fin = env.run_to_finish(b2, "5gMRunE")
+    busy["on"] = True; t2 = env.destroy(b2); busy["on"] = False
+    leaked.append(("after second teardown", [(t, hex(site)) for t, _, _, site in open_scopes]))
+    cur = map_back(env, mp)
+    reached = collections.Counter()
+    for k, ph in ring: reached[k] += 1
+    return {"pushed": {f"{k}@{p}": n for (k, p), n in rec["pushed"].items()}, "dropped_busy": dict(rec["dropped_busy"]),
+            "args_changed": rec["args_changed"], "open_scopes_after": leaked, "finished": fin is not None,
+            "teardowns_ok": ok_teardown(t1) and ok_teardown(t2), "cursor": tuple(cur[:3]), "breaks": len(m.breaks),
+            "faults": h.call(m.a("groove_v0_fault")), "reached": dict(reached)}
+
 # ---------------------------------------------------------------- audit (GE-152, Grok): pause Retry -> SAME Custom Remix
 def native_retry(env, b, recognized=True):
     """Native pause Retry 0x133024: flags|=1, setNextScene(seq, *(seq+8), 0); SceneMgr picks the request (mgr+0x18)."""
@@ -793,6 +865,10 @@ if "error" not in r:
 r = case("Foreign/passthrough wrappers on 0x139140 0x4D9DC0 0x217960 0x514D70 0x137050", foreign_wrappers)
 if "error" not in r:
     check(r["teardowns_ok"] and tuple(r["cursor"]) == tuple(SLOTS["A"]) and r["breaks"] == 0 and r["faults"] == 0, r["tag"] + ": session with wrappers " + str(r))
+r = case("Foreign/Orochi Recorder a190d14 hook model (try-lock queue, Scope frames, writer busy in teardown)", foreign_recorder)
+if "error" not in r:
+    check(r["teardowns_ok"] and r["finished"] and tuple(r["cursor"]) == tuple(SLOTS["A"]) and r["breaks"] == 0 and r["faults"] == 0
+          and r["args_changed"] == 0 and all(not x[1] for x in r["open_scopes_after"]), r["tag"] + ": " + str({k: r[k] for k in ("teardowns_ok", "finished", "cursor", "breaks", "faults", "args_changed", "open_scopes_after")}))
 for r in R:
     print(r["tag"], "|", "ERROR " + r["error"] if "error" in r else "ok")
     if os.environ.get("B2INT_VERBOSE"): print(json.dumps({k: v for k, v in r.items() if k != "tb"}, default=str)[:3000]); print(r.get("tb", ""))

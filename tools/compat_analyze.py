@@ -175,6 +175,48 @@ KNOWN_MAINS = {
     "320082186e91269f24bb2ff66e8f5b1966e6babe43fd2c89376e2fcd2fc41f73": ("HoopDX v0.6", HOOPDX_MAIN_RANGES),
     "2db1421d7d64c5a3ea718fff9146136d68f9bf2d3de5dfbf7e09b8c8797f25d8": ("HoopDX v0.7 test (skip basic beat 218)", HOOPDX_MAIN_RANGES),
 }
+# exefs/main.npdm of 03FF4A3B (hashes published in angelcraft/Orochi tools/npdm_one_svc.py; no bytes here).
+KNOWN_NPDMS = {
+    "9ac7be05fbefa81857e23f43b905ba4efad38f948b02bfc842b844b9b6edd5cd": "main.npdm original 03FF4A3B",
+    "d9e0905b221f4960ddfebf5bf9be1712513513fa0018edb97b6d2bd46d123abc": "main.npdm candidato Orochi (+svcMapProcessMemory 0x74)",
+    "f9e0f4945021c5ed75adee90a96642fbf18a6e418a744a746ee9061c363ad127": "main.npdm del Orochi Recorder (+svcMapProcessMemory 0x74, ACID firmado modificado)",
+}
+
+# Orochi Recorder (angelcraft/Orochi experiment/groove-recorder-all-games) writes one header per session:
+#   GROOVE_SESSION3 <session> <tickfreq> stage wait hoop sfx bgm subscene cues threads gameplay
+#   GROOVE_DIAG native_hooks attached= evaluated= dispatched= advanced= rearmed=
+#   GROOVE_DIAG selection_guard installed= ...
+# Only these install COUNTS are reported (never session ids, events or file contents).
+RECORDER_HEADER = re.compile(rb"GROOVE_SESSION3 \d+ \d+ (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)")
+RECORDER_NATIVE = re.compile(rb"GROOVE_DIAG native_hooks attached=(\d+) evaluated=(\d+) dispatched=(\d+) advanced=(\d+) rearmed=(\d+)")
+RECORDER_GUARD = re.compile(rb"GROOVE_DIAG selection_guard installed=(\d+) budget=(\d+)")
+RECORDER_FIELDS = ("stage", "wait", "hoop", "sfx", "bgm", "subscene", "cues", "threads", "gameplay")
+RECORDER_EXPECTED_A190D14 = {"stage": 1, "wait": 1, "hoop": 1, "sfx": 1, "bgm": 1, "subscene": 1, "cues": 1, "threads": 1, "gameplay": 84,
+                             "attached": 1, "evaluated": 1, "dispatched": 1, "advanced": 1, "rearmed": 1}
+
+def recorder_headers(root: Path):
+    """Install counts from the Recorder's own session headers under sd:/Orochi (first 1 MiB of each file)."""
+    out = []
+    d = root / "Orochi"
+    if _is_link(d) or not d.is_dir(): return out
+    for p in sorted(d.iterdir()):
+        if _is_link(p) or not p.is_file() or not p.name.startswith("groove-recorder"): continue
+        with open(p, "rb") as f: data = f.read(1 << 20)
+        h = RECORDER_HEADER.search(data); n = RECORDER_NATIVE.search(data); g = RECORDER_GUARD.search(data)
+        if not (h or n or g): continue
+        e = {"file_sha256_prefix": hashlib.sha256(p.read_bytes()).hexdigest()[:12]}
+        if h: e.update({k: int(v) for k, v in zip(RECORDER_FIELDS, h.groups())})
+        if n: e.update({k: int(v) for k, v in zip(("attached", "evaluated", "dispatched", "advanced", "rearmed"), n.groups())})
+        if g: e["selection_guard_installed"] = int(g.group(1)); e["selection_guard_budget"] = int(g.group(2))
+        e["matches_a190d14_full_install"] = all(e.get(k) == v for k, v in RECORDER_EXPECTED_A190D14.items())
+        out.append(e)
+    return out
+
+def npdm_info(sha: str):
+    k = KNOWN_NPDMS.get(sha)
+    return {"topic": "main.npdm", "detail": (k or "main.npdm desconocido (no es el original ni los de Orochi conocidos)") + f" ({sha[:8]}); "
+            "el motor no lo modifica; quien lo instaló debe restaurarlo"}
+
 # Groove-family research modules whose public source is in this repo (main branch `source/`).
 GROOVE_RESEARCH_SITES = [
     ("Hoop3/MenuColumn text patch (BL rewrite -> title)", 0x1D0204, 4), ("Hoop3/MenuColumn text patch (BL rewrite -> instruction)", 0x1D0240, 4),
@@ -695,7 +737,7 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
     rep = {"tool": TOOL, "input": "copia local (ruta omitida)", "title": TITLE, "expected_build_id": BUILD_ID,
            "verified_on_hardware": False, "load_order_verified": False, "warnings": [], "files": {}, "modules": {},
            "patches": [], "conflicts": [], "info": [], "detail": detail}
-    for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "Orochi", "switch", "config"):
+    for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "groove-diag", "Orochi", "switch", "config"):
         files = [{"path": r, "bytes": os.lstat(p).st_size, "sha256": sha256(p)} for r, p in safe_walk(root, rel)]
         if files or rel in (f"atmosphere/contents/{TITLE}",): rep["files"][rel] = files
         elif rel in ("atmosphere/exefs_patches", "groove"): rep["warnings"].append(f"no hay {rel} en la copia (¿no se copió?)")
@@ -714,7 +756,9 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
     for slot in slots:
         p = exefs / slot
         if _is_link(p) or not p.is_file(): continue
-        if slot in ("main.npdm",) or slot.endswith(".npdm"): continue
+        if slot in ("main.npdm",) or slot.endswith(".npdm"):
+            if slot == "main.npdm": rep["info"].append(npdm_info(sha256(p)))
+            continue
         if slot not in SLOT_ORDER:
             rep["info"].append({"topic": "exefs", "detail": f"{slot}: nombre que el cargador no usa (se ignora); no es un módulo"}); continue
         m = {"slot": slot, "sha256": sha256(p), "bytes": p.stat().st_size}
@@ -868,6 +912,12 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
     rep["conflicts"] = sorted(uniq, key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
     rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
     rep["engine_sites_checked"] = len(ENGINE_SITES)
+    rep["recorder_headers"] = recorder_headers(root)
+    if rep["recorder_headers"]:
+        last = rep["recorder_headers"][-1]
+        rep["info"].append({"topic": "Orochi Recorder (cabeceras)", "detail": f"{len(rep['recorder_headers'])} sesiones con cabecera; última: "
+                            + ", ".join(f"{k}={last[k]}" for k in RECORDER_EXPECTED_A190D14 if k in last)
+                            + (" (instalación completa de a190d14)" if last["matches_a190d14_full_install"] else " (NO coincide con la instalación completa de a190d14)")})
     rep["missing_inventory"] = missing_inventory(rep)
     return rep
 
@@ -913,6 +963,8 @@ def reanalyze(old: dict):
             if len(parts) > 3 and parts[:3] == ["atmosphere", "contents", TITLE] and parts[3] not in ("exefs", "romfs", "cheats", "romfs_metadata.bin"):
                 msg = f"contents/{TITLE}/{parts[3]}: Atmosphère no la carga (sólo exefs/romfs/cheats)"
                 if {"topic": "carpetas ignoradas", "detail": msg} not in rep["info"]: rep["info"].append({"topic": "carpetas ignoradas", "detail": msg})
+    for e in rep["files"].get(f"atmosphere/contents/{TITLE}", []):
+        if e["path"] == f"atmosphere/contents/{TITLE}/exefs/main.npdm": rep["info"].append(npdm_info(e["sha256"]))
     H = lambda xs: [int(x, 16) for x in (xs or [])]
     all_mounts = {}
     for slot, om in old.get("modules", {}).items():
