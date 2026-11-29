@@ -16,7 +16,8 @@ sigue bloqueada hasta revisar los bloqueos pendientes (GE-151 aún no publica `e
 ## Estado: ya validado en CI de Windows
 Run https://github.com/angelcraft/Groove-Builder/actions/runs/46152652111 (commit `1ba1d13`): 94 pruebas OK en
 Windows Server 2025 con Python 3.9 y 3.13 (incluye el lock `msvcrt` con 4 procesos reales), SD simulada 7/7 y
-8/8 con `GrooveInstall.exe` congelado. Esta guía sirve para repetirlo en tu portátil. Sin cubrir aún en
+8/8 con `GrooveInstall.exe` congelado. Esta guía sirve para repetirlo en tu portátil. (Esa es la versión anterior, sin modo diagnóstico; la versión con modo diagnóstico tiene su propio run, ver el
+comentario del PR #8.) Sin cubrir aún en
 Windows: junctions, uso interactivo de la GUI, FAT32/exFAT y SD/Switch reales.
 
 ## 0. Requisitos
@@ -42,7 +43,7 @@ Los tests de symlinks POSIX se saltan en Windows (normal).
 ```powershell
 py -3 tools\groove_sd_sim.py --report sim-report.json
 ```
-Crea una SD falsa en `%TEMP%` y ejecuta estos escenarios. Esperado: `ALL PASSED: 7/7 scenarios`.
+Crea una SD falsa en `%TEMP%` y ejecuta estos escenarios. Esperado: `ALL PASSED: 15/15 scenarios` (los 7 de abajo + 8 del modo diagnóstico, §4c; 17/17 con `--cli`).
 
 | Escenario | Qué comprueba |
 |---|---|
@@ -107,8 +108,78 @@ py -3 tools\groove_sd_sim.py --cli C:\ruta\GrooveInstall.exe
     el escenario automático `crash-every-step+recover`. Si alguna vez ves «Hay una operación interrumpida»,
     pulsa «Recuperar».
 
+## 4c. Modo diagnóstico (`sd:/groove-diag/`) sobre una SD simulada (BORRADOR, sin hardware)
+
+> **JKSV primero, siempre.** Antes de cualquier prueba posterior con la consola, haz copia de tu partida con
+> JKSV y copia `JKSV\` de la microSD al PC. Este apartado **no usa la SD real**: solo carpetas vacías de prueba.
+
+Qué es: una instalación de diagnóstico **separada** que escribe únicamente en una carpeta nueva
+`groove-diag\` de la SD. **Nunca** toca `groove\` (niveles, `slots.json`, `custom-saves`, `engine.json`,
+paquetes), ni `atmosphere\`, `JKSV\` ni `switch\`. Solo instala **dos paquetes sintéticos A/B ya validados**
+que tú le das (nada del motor, del juego ni de la consola va dentro del ejecutable; no hay `engine.json`,
+módulos, IPS ni partidas). Contenido que crea:
+
+```
+groove-diag\slots.json          (registro groove-slots/1, A y B)
+groove-diag\levels\<id>\...     (manifest + timeline de cada paquete validado)
+groove-diag\.installer.mutex    (vacío; el motor debe ignorarlo, como groove\.installer.mutex)
+groove-diag\profile.txt         (exactamente 14 bytes: «groove-diag/1» + salto de línea; se publica el ÚLTIMO)
+```
+El **inventario con hashes SHA-256** se guarda en el PC (por defecto `%USERPROFILE%\GrooveInstaller\diag\`), **fuera**
+de la SD. Sin ese inventario no se retira nada.
+
+### Pasos (CLI; la GUI hace lo mismo con el botón «Modo diagnóstico...»)
+Con una SD simulada creada con `--make-only` (y, para el paso 6, el juego de niveles normal instalado):
+```powershell
+py -3 tools\groove_sd_sim.py --make-only C:\sim-sd
+py -3 tools\groove_install.py install tests\package\fixtures\valid\synthetic-a-1.0.0.groove --sd C:\sim-sd   # nivel normal «en uso»
+dir /s /b C:\sim-sd > antes.txt
+```
+1. **Instalar:** `py -3 tools\groove_install.py diag-install tests\package\fixtures\valid\synthetic-a-1.0.0.groove tests\package\fixtures\valid\synthetic-b-1.0.0.groove --sd C:\sim-sd`
+   → imprime la ruta del inventario (`...\groove-diag-<id>.inventory.json`). Guárdala.
+2. **Comprobar:** `dir C:\sim-sd\groove-diag` (4 elementos más `levels\`), `profile.txt` mide 14 bytes
+   (`(Get-Item C:\sim-sd\groove-diag\profile.txt).Length`). No existe `C:\sim-sd\groove-diag\engine.json`.
+   `diag-status --sd C:\sim-sd --inventory <ruta>` → `profile: correct`, sin problemas.
+3. **`groove\` intacto:** `dir /s /b C:\sim-sd | findstr /v /i groove-diag > despues.txt` y compara con `antes.txt`
+   (`fc antes.txt despues.txt`): sin diferencias. Compara también los hashes de `groove\` (los hace solo el escenario
+   automático; a mano basta con `Get-FileHash` de `groove\slots.json` antes y después).
+4. **Resto de una instalación previa:** repite el paso 1 sin retirar nada → debe **parar** con `DIAG_ROOT_EXISTS`,
+   decir dónde copió y listó lo que había (`...\evidence\leftover-groove-diag-*\listing.tsv`) y **no borrar nada**.
+   Prueba también con la carpeta renombrada a `GROOVE-DIAG`.
+5. **`profile.txt` ausente o incorrecto:** borra `profile.txt` → `diag-status` dice `absent`; sustitúyelo por otro texto
+   → dice `incorrect` y avisa de que el motor lo rechazará; `diag-uninstall` con un `profile.txt` incorrecto se niega
+   (`DIAG_DISCREPANCY`, no quita nada). Con `profile.txt` ausente sí retira el resto.
+6. **Retirar:** `diag-uninstall --sd C:\sim-sd --inventory <ruta>` → quita solo los archivos del inventario cuyo hash
+   coincide (el perfil primero), luego las carpetas vacías. Si hay logs del motor en `groove-diag\log\` los copia al PC
+   y **los conserva** salvo `--remove-collected-logs`. Comprueba con `fc` que la SD queda como en `antes.txt`.
+7. **Si algo no coincide** (edita un nivel de `groove-diag\levels\...` o añade un archivo propio): `diag-uninstall`
+   se niega con `DIAG_DISCREPANCY`, lista las diferencias y no borra nada.
+8. **Corte a medias:** no se reproduce a mano; lo cubren los escenarios automáticos. Si ves «operación interrumpida»,
+   ejecuta `diag-recover --sd C:\sim-sd`.
+9. **Junction (solo Windows):** `mklink /J C:\sim-sd\groove-diag C:\fuera` (con `C:\fuera` una carpeta cualquiera con un
+   archivo) y lanza el paso 1: debe parar con `DIAG_ROOT_EXISTS`, `links_not_followed`, y `C:\fuera` no cambia.
+   (Esto lo prueba también `tests\package\test_diag.py` en el CI de Windows.)
+
+### Automático
+```powershell
+py -3 tools\groove_sd_sim.py --report sim-report.json          # 15/15 (incluye 8 escenarios diag-*)
+py -3 tools\groove_sd_sim.py --cli build-out\GrooveInstall.exe  # 17/17: además diag con el .exe congelado
+py -3 -m unittest discover -s tests\package -p "test_diag.py"
+```
+Escenarios `diag-*`: ciclo completo con `groove\` «en uso» idéntico (archivos **y** carpetas) antes/después, perfil
+ausente/incorrecto, resto previo copiado y listado sin borrar, corte de luz y error de E/S en **cada paso** de la
+instalación y de la retirada (`recover` termina siempre en «antes» o «después»), discrepancias (archivo modificado
+o ajeno → no se borra nada), contención del mutex (`LOCKED`) con el modo normal independiente.
+
+### Qué no hace el modo diagnóstico
+- No instala el motor, `engine.json`, módulos, IPS, subsdk ni partidas; no ejecuta nada en la consola.
+- No sustituye al instalador normal: el instalador normal no llega nunca a `groove-diag\`, y viceversa.
+- Rechaza enlaces simbólicos, junctions y puntos de reanálisis, y nombres que solo difieran en mayúsculas.
+- El inventario y el diario se tratan como entrada no fiable (esquema estricto, rutas derivadas, hash antes de
+  tocar): los hashes detectan incoherencias, no autentican.
+
 ## 5. Qué enviar de vuelta
-`reports-local-tests.json`, `sim-report.json` (y `sim-fat.json` / `build-out\sd-sim-report.json` si los
+`reports-local-tests.json`, `sim-report.json`, `antes.txt`/`despues.txt` del §4c (y `sim-fat.json` / `build-out\sd-sim-report.json` si los
 hiciste), la versión de Windows (`winver`) y capturas de cualquier error de la GUI. Con eso se puede marcar
 el lock `msvcrt`, las junctions y la GUI como probados en Windows real.
 

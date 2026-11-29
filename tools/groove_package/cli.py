@@ -9,6 +9,12 @@
   python tools/groove_install.py init-slots --sd E:\\ [--reset-corrupt]
   python tools/groove_install.py status --sd E:\\  |  recover --sd E:\\
 
+DIAGNOSTIC MODE (separate; only touches a NEW sd:/groove-diag/, never groove/; see diag.py):
+  python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\\ [--inventory-dir DIR] [--allow-package-id ID]
+  python tools/groove_install.py diag-status --sd E:\\ [--inventory FILE]
+  python tools/groove_install.py diag-uninstall --inventory FILE --sd E:\\ [--collect-dir DIR] [--remove-collected-logs]
+  python tools/groove_install.py diag-recover --sd E:\\
+
 Exit codes: 0 ok, 1 package rejected, 2 install refused/failed (SD unchanged or recoverable), 3 usage.
 Run only with the SD card removed from the Switch (offline installation).
 """
@@ -88,6 +94,24 @@ def build_parser():
     sd(st)
     r = sub.add_parser("recover")
     sd(r)
+    di = sub.add_parser("diag-install", help="diagnostic staging into a NEW sd:/groove-diag (never groove/)")
+    di.add_argument("packages", nargs="+")
+    sd(di)
+    di.add_argument("--inventory-dir", help="PC folder for the hash inventory and evidence copies")
+    di.add_argument("--allow-package-id", action="append", default=[],
+                    help="accept a non-synthetic package id you generated for this diagnostic")
+    ds = sub.add_parser("diag-status")
+    sd(ds)
+    ds.add_argument("--inventory")
+    du = sub.add_parser("diag-uninstall", help="remove only inventoried files (verified by SHA-256)")
+    sd(du)
+    du.add_argument("--inventory", required=True)
+    du.add_argument("--collect-dir")
+    du.add_argument("--remove-collected-logs", action="store_true")
+    dr = sub.add_parser("diag-recover")
+    sd(dr)
+    for x in (ds, du, dr):
+        x.add_argument("--inventory-dir", help="PC folder for evidence copies (default ~/GrooveInstaller/diag)")
     return p
 
 
@@ -107,6 +131,20 @@ def main(argv=None):
                 print("plan needs --sd (to read engine.json) or an explicit engine target", file=sys.stderr)
                 return 3
             res = sd.plan(read_package(args.package), target=target, slot=parse_slot(args.slot))
+            _out({"ok": True, **res}, args.json)
+            return 0
+        if args.cmd.startswith("diag-"):
+            from .diag import DiagSD
+            dsd = DiagSD(args.sd, inventory_dir=getattr(args, "inventory_dir", None))
+            if args.cmd == "diag-install":
+                res = dsd.install([read_package(x) for x in args.packages], allow_ids=args.allow_package_id)
+            elif args.cmd == "diag-status":
+                res = dsd.status(args.inventory)
+            elif args.cmd == "diag-uninstall":
+                res = dsd.uninstall(args.inventory, collect_dir=args.collect_dir,
+                                    remove_collected_logs=args.remove_collected_logs)
+            else:
+                res = dsd.recover()
             _out({"ok": True, **res}, args.json)
             return 0
         sd = SD(args.sd)
@@ -133,7 +171,10 @@ def main(argv=None):
         _out({"ok": False, "code": e.code, "error": str(e)}, args.json)
         return 1
     except InstallError as e:
-        _out({"ok": False, "code": e.code, "error": str(e)}, args.json)
+        out = {"ok": False, "code": e.code, "error": str(e)}
+        if getattr(e, "details", None):
+            out["details"] = e.details
+        _out(out, args.json)
         return 2
     except OSError as e:
         _out({"ok": False, "code": "IO_ERROR", "error": str(e)}, args.json)

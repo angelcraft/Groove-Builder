@@ -28,6 +28,24 @@ como **decisiones V0**, no como congelación final: falta la confirmación de co
 
 Es **conformidad provisional para integrar en V0, no congelación final**.
 
+## Modo diagnóstico — GE-154 comentario 7257065167 (contrato de Codex `5c16651`) — implementado
+| Punto pedido | Implementación | Pruebas |
+|---|---|---|
+| Modo explícito CLI/GUI, raíz nueva `groove-diag` exclusiva; nunca reutilizar/borrar existente ni redirigir el modo normal | `diag.py`; `diag-*` en CLI y «Modo diagnóstico...» en la GUI; el modo normal no conoce `groove-diag` | `InstallLayout`, `CliAndGui.test_normal_commands_never_touch_groove_diag`, sim `diag-lifecycle` |
+| Solo paquetes A/B sintéticos validados (corpus 3/113) + registro compatible | ids sintéticos fijos (otro id exige `--allow-package-id`), máx. 2, sin duplicados; `slots.json` `groove-slots/1` revalidado | `PackageGates` (113 inválidos rechazados sin tocar la SD) |
+| Mutex/journal locales | `groove-diag/.installer.mutex` + `.installer/lock` (centinela) + `journal.json`; barrera «centinela O diario»; independiente del modo normal | `Locking`, sim `diag-lock-contention` |
+| `profile.txt` exactamente 14 bytes `groove-diag/1`+LF, publicado último tras validar archivos/hashes | `_verify_layout` antes y después; reemplazo atómico como último archivo | `InstallLayout.test_exact_files_profile_last_and_isolation` |
+| Sin `engine.json`, módulos, IPS ni saves | no se escribe ninguno; el `.spec` solo empaqueta 2 JSON vendor | `NoBundledBinaries` |
+| Rollback selectivo por inventario/hash y `rmdir` vacío; preservar evidencia | inventario SHA-256 en el PC (escrito **antes** de la primera escritura); todo se verifica antes de borrar; solo `rmdir`; logs del motor copiados y conservados | `Uninstall`, `Faults` |
+| Rechazo reparse/junction y colisión sin distinguir mayúsculas | `safefs` (`check_chain`/`check_tree`) + `casefold` sobre el nombre de la raíz | `Leftover.test_link_or_junction_is_not_followed`, `test_case_collision_sibling_refused`, `NormalModeLinks` (también en Windows CI) |
+| Fallos inyectados en staging/publicación/retirada y concurrencia | corte y error de E/S en **cada** paso de instalar, recuperar y retirar | `Faults`, sim `diag-*-every-step` |
+| SD simulada con `groove/` preexistente idéntico antes/después, perfil ausente/incorrecto, raíz diagnóstica preexistente | 8 escenarios `diag-*` | `tools/groove_sd_sim.py`, `test_sd_sim` |
+| Resto previo: copiar, listar y parar sin borrar | `preserve_leftover` → carpeta nueva en el PC con copia + `listing.tsv` (hash por archivo); `DIAG_ROOT_EXISTS` | `Leftover` |
+
+Decisiones propias a confirmar con GE-154/Codex: (1) la retirada **conserva** los logs del motor (`groove-diag/log/`) tras copiarlos al PC salvo
+`--remove-collected-logs`; (2) `groove-diag/.installer.mutex` (vacío) es infraestructura que el motor debe ignorar, como en modo normal;
+(3) el inventario es el único registro de qué es «nuestro»: sin él no se retira nada; (4) un `save/` vacío creado por el motor se quita solo si está vacío.
+
 ## Abiertos (requieren GE-154 / otros dueños; no decididos aquí)
 1. ~~Capacidades desconocidas~~ — resuelto (ver arriba).
 2. **Aprobación final de GE-154** sobre estas dos correcciones antes de congelar.

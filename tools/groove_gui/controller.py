@@ -8,6 +8,7 @@ import os
 from groove_package import slots as slotreg
 from groove_package.cli import read_package
 from groove_package.errors import InstallError, PackageError
+from groove_package.diag import DiagSD, default_inventory_dir
 from groove_package.installer import SD
 from groove_package.validator import validate_package
 
@@ -45,6 +46,16 @@ HINTS = {
     "ENGINE_ADAPTER_UNSUPPORTED": "El nivel usa un adaptador que el motor no admite.",
     "LOCK_IO_ERROR": "No se pudo preparar el bloqueo en la SD (¿protegida contra escritura o llena?). No se ha tocado nada.",
     "RECOVERY_ARCHIVE_EXISTS": "Ya hay una copia de recuperación con ese nombre en groove/backups; no se toca nada.",
+    "DIAG_ROOT_EXISTS": "Ya hay una carpeta groove-diag en la SD. No se ha borrado ni cambiado nada: se ha COPIADO al PC "
+                        "con una lista de hashes. Decide tú qué hacer con ella y vuelve a intentarlo.",
+    "DIAG_DISCREPANCY": "Hay archivos que no coinciden con el inventario (cambiados o desconocidos). No se ha quitado "
+                        "nada; revisa la lista.",
+    "DIAG_PACKAGE_NOT_ALLOWED": "Solo se aceptan los paquetes sintéticos de prueba A/B en el modo diagnóstico.",
+    "DIAG_PACKAGES": "El modo diagnóstico necesita 1 o 2 paquetes distintos (casillas A y B).",
+    "DIAG_INVENTORY_MISSING": "No se encuentra el archivo de inventario. Sin él no se puede retirar nada con seguridad.",
+    "DIAG_INVENTORY_INVALID": "El inventario está dañado o no es válido; no se toca la SD.",
+    "DIAG_RECOVERY_NEEDED": "Hay una operación de diagnóstico interrumpida. Pulsa «Recuperar» antes de seguir.",
+    "DIAG_ROOT_CASE_COLLISION": "Hay una carpeta con otro uso de mayúsculas/minúsculas (p. ej. GROOVE-DIAG). No se toca.",
     "NOT_RUNTIME_PROFILE": "Es un proyecto del editor, no un paquete instalable. Exporta el perfil «runtime».",
 }
 
@@ -147,3 +158,86 @@ def status(sd_root):
             lines.append(f"Casilla {slot_label(s['index'])}: {s['id'] or 'vacía'}")
     lines += [f"Problema: {p}" for p in st["problems"]]
     return Outcome(not st["problems"], "Estado de la SD", lines, data={"rows": rows, "raw": st})
+
+
+# ----------------------------------------------------------------- diagnostic mode (separate from normal mode)
+DIAG_WARNING = ("MODO DIAGNÓSTICO: crea solo una carpeta NUEVA groove-diag en la SD con tus paquetes de prueba A/B ya "
+                "validados. No toca groove/, niveles, guardados, atmosphere ni mods. Haz copia con JKSV y no lo uses "
+                "con el juego abierto.")
+
+
+def _read_all(paths):
+    return [read_package(p) for p in paths if p]
+
+
+def _fmt_mismatch(details):
+    return [f"{m['path']}: {m['problem']}" for m in (details or {}).get("mismatched", [])]
+
+
+def _diag_fail(e):
+    out = _fail(e)
+    d = getattr(e, "details", None) or {}
+    if d.get("evidence_dir"):
+        out.lines.append(f"Copia de lo que había: {d['evidence_dir']}")
+        out.lines.append(f"Lista con hashes: {d['listing']}")
+    out.lines += _fmt_mismatch(d)
+    return out
+
+
+def _diag_guard(fn):
+    def run(*a, **k):
+        try:
+            return fn(*a, **k)
+        except (PackageError, InstallError) as e:
+            return _diag_fail(e)
+        except OSError as e:
+            return Outcome(False, "Error de lectura/escritura", [str(e)], "IO_ERROR")
+    return run
+
+
+@_diag_guard
+def diag_install(sd_root, pkg_a, pkg_b=None, inventory_dir=None):
+    r = DiagSD(sd_root, inventory_dir or default_inventory_dir()).install(_read_all([pkg_a, pkg_b]))
+    lines = [f"Creado {r['root']} con {len(r['files'])} archivos (profile.txt el último, 14 bytes).",
+             "Inventario con hashes (guárdalo; se necesita para retirar): " + r["inventory"],
+             "No se ha tocado groove/ ni ningún guardado."]
+    lines += [f"Casilla {p['slot']}: {p['id']} {p['version']}" for p in r["packages"]]
+    if r["cleanup_pending"]:
+        lines.append("Queda limpieza pendiente: pulsa «Recuperar».")
+    return Outcome(True, "Diagnóstico instalado", lines, data=r)
+
+
+@_diag_guard
+def diag_status(sd_root, inventory=None, inventory_dir=None):
+    r = DiagSD(sd_root, inventory_dir or default_inventory_dir()).status(inventory or None)
+    lines = [f"groove-diag: {'presente' if r['root_present'] else 'no existe'}",
+             f"profile.txt: {r['profile']}"]
+    inv = r.get("inventory")
+    if inv:
+        lines.append(f"Inventario {inv['install_id']}: {len(inv['ok'])} correctos, {len(inv['missing'])} ausentes, "
+                     f"{len(inv['mismatched'])} distintos")
+    lines += [f"Problema: {x}" for x in r["problems"]]
+    return Outcome(not r["problems"], "Estado del diagnóstico", lines, data=r)
+
+
+@_diag_guard
+def diag_uninstall(sd_root, inventory, inventory_dir=None, remove_logs=False):
+    r = DiagSD(sd_root, inventory_dir or default_inventory_dir()).uninstall(
+        inventory, collect_dir=None, remove_collected_logs=remove_logs)
+    lines = [f"Quitados {len(r['removed'])} archivos propios (verificados por hash)."]
+    if r.get("collected_logs"):
+        lines.append("Logs copiados al PC: " + r["collected_logs"]["dir"])
+    if r.get("kept"):
+        lines.append("Los logs siguen en la SD (carpeta groove-diag conservada).")
+    lines.append("groove-diag eliminada (estaba vacía)." if r.get("root_removed") else "groove-diag se conserva.")
+    return Outcome(True, "Diagnóstico retirado", lines, data=r)
+
+
+@_diag_guard
+def diag_recover(sd_root, inventory_dir=None):
+    r = DiagSD(sd_root, inventory_dir or default_inventory_dir()).recover()
+    text = {"clean": "No había nada que recuperar.", "rolled-back": "Se deshizo la operación interrumpida.",
+            "rolled-forward": "Se completó la operación interrumpida.",
+            "uninstall-completed": "Se terminó de retirar lo interrumpido.",
+            "cleared-debris": "Se limpiaron restos vacíos del instalador."}
+    return Outcome(True, "Recuperación del diagnóstico", [text.get(r["result"], r["result"])], data=r)

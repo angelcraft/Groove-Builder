@@ -16,6 +16,17 @@ python tools/groove_install.py assign <id> A|B|<n> --sd E:\  |  unassign <id> --
 python tools/groove_install.py init-slots --sd E:\ [--reset-corrupt]
 python tools/groove_install.py status --sd E:\  |  recover --sd E:\
 ```
+Modo diagnóstico (BORRADOR; instalación **separada** en `sd:/groove-diag/`, nunca toca `groove/`; solo paquetes sintéticos A/B):
+```
+python tools/groove_install.py diag-install A.groove [B.groove] --sd E:\ [--inventory-dir DIR] [--allow-package-id ID]
+python tools/groove_install.py diag-status --sd E:\ [--inventory FILE]
+python tools/groove_install.py diag-uninstall --inventory FILE --sd E:\ [--collect-dir DIR] [--remove-collected-logs]
+python tools/groove_install.py diag-recover --sd E:\
+```
+Crea `slots.json`, `levels/<id>/...`, `.installer.mutex` y `profile.txt` (14 bytes, el último); el inventario con hashes se
+guarda en el PC. Si ya existe `groove-diag` (cualquier capitalización) lo copia y lista y se detiene sin borrar. Retira solo
+archivos propios verificados por hash. Ver `reports/GE-155/WINDOWS_VALIDATION.md` §4c.
+
 Códigos de salida: 0 ok · 1 paquete rechazado · 2 operación rechazada o error de E/S (si hay diario pendiente, usar `recover`) · 3 uso.
 
 Las operaciones que modifican la SD **solo** aceptan como destino `sd:/groove/engine.json`
@@ -25,6 +36,7 @@ Sin `--allow-downgrade` ni `--purge-saves` en V0.
 ## Módulos
 | Módulo | Función |
 |---|---|
+| `diag.py` | Modo diagnóstico `sd:/groove-diag/` (instalar/estado/retirar/recuperar; inventario SHA-256 fuera de la SD; copia y parada ante un resto previo). |
 | `jsonstrict.py` | JSON estricto con tope de bytes: UTF-8 sin BOM, claves únicas, sin NaN/Infinity, profundidad limitada; `bool` no cuenta como entero. |
 | `zipreader.py` | Lector ZIP estricto: EOCD exacto, sin comentario de archivo ni de miembro, nombres ASCII exactos, extras restringidos, «version needed» ≤ 20, descriptores solo si coinciden, cabecera local = central, sin ZIP64/multidisco/huecos/duplicados/colisiones, deflate con tope y CRC. |
 | `safepath.py` | Reglas de nombres (traversal, `\`, absolutas, unidad, dispositivos DOS, punto/espacio final, controles). |

@@ -13,6 +13,10 @@ Every scenario checks that custom-saves/ and all foreign files stay byte-identic
   py -3 tools\\groove_sd_sim.py --cli dist\\GrooveInstall.exe   # also drive the frozen Windows CLI
   py -3 tools\\groove_sd_sim.py --make-only D:\\sim-sd  # only create the fake SD for manual GUI tests
 
+DIAGNOSTIC MODE scenarios (sd:/groove-diag/, never groove/) run too: with a pre-existing, IN-USE groove tree
+(installed levels, saves, logs) that must be byte-identical (files AND folders) before and after every diagnostic
+operation, including a missing or incorrect profile.txt and a pre-existing groove-diag.
+
 --sd must be empty or absent: the tool refuses to run on a folder with content, so it can never touch a
 real SD card. Exit code 0 = all scenarios passed. --report writes a JSON report.
 """
@@ -34,6 +38,7 @@ from groove_package import __version__  # noqa: E402
 from groove_package.errors import InstallError  # noqa: E402
 from groove_package.fsops import FS, SimulatedCrash  # noqa: E402
 from groove_package.installer import SD  # noqa: E402
+from groove_package.diag import DiagSD, DiagError, PROFILE_BYTES  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "..", "tests", "package", "fixtures", "valid")
 A10, A11, B10 = "synthetic-a-1.0.0.groove", "synthetic-a-1.1.0.groove", "synthetic-b-1.0.0.groove"
@@ -80,6 +85,10 @@ def make_sd(root, marker=True):
         write(root, "groove/engine.json", (json.dumps(MARKER, indent=2) + "\n").encode())
 
 
+def outside_diag_ref(before):
+    return {k: v for k, v in before.items() if k.split("/")[0].casefold() != "groove-diag"}
+
+
 MUTEX = "groove/.installer.mutex"  # permanent OS mutex: byte-locked while held (unreadable on Windows)
 
 
@@ -97,6 +106,32 @@ def snapshot(root, only=None, skip=()):
             with open(p, "rb") as f:
                 out[rel] = hashlib.sha256(f.read()).hexdigest()
     return out
+
+
+def full(root, skip=()):
+    """Files AND folders of the whole SD (links recorded, never followed). Mutex files by size only (byte-locked
+    while held, unreadable on Windows)."""
+    out = {}
+    for d, dirs, files in os.walk(root, followlinks=False):
+        for n in sorted(dirs) + sorted(files):
+            p = os.path.join(d, n)
+            rel = os.path.relpath(p, root).replace(os.sep, "/")
+            if any(rel == x or rel.startswith(x + "/") for x in skip):
+                continue
+            if os.path.islink(p):
+                out[rel] = "LINK"
+            elif os.path.isdir(p):
+                out[rel] = "DIR"
+            elif n == ".installer.mutex":
+                out[rel] = "MUTEX:%d" % os.path.getsize(p)
+            else:
+                with open(p, "rb") as f:
+                    out[rel] = hashlib.sha256(f.read()).hexdigest()
+    return out
+
+
+def outside_diag(root):
+    return {k: v for k, v in full(root).items() if k.split("/")[0].casefold() != "groove-diag"}
 
 
 def foreign(root):
@@ -338,6 +373,218 @@ class Runner:
         sd.uninstall(ID_A)
         return "recover/unassign/uninstall work without engine.json; install/assign refused; evidence kept"
 
+    # ------------------------------------------------------------- diagnostic mode (sd:/groove-diag/)
+    def diag_sd(self, name):
+        """A fresh simulated SD whose normal groove/ tree is IN USE (two installed levels, logs, saves)."""
+        root = self.fresh(name)
+        sd = SD(root)
+        sd.install(pkg(A10))
+        sd.install(pkg(B10))
+        write(root, "groove/log/ht3.log", b"user's own groove log\n")
+        inv = os.path.join(self.base, f"inv-{self.n:03d}")
+        os.makedirs(inv)
+        return root, inv
+
+    @staticmethod
+    def dpair():
+        return [pkg(A10), pkg(B10)]
+
+    def diag_lifecycle(self):
+        root, inv = self.diag_sd("diag-lifecycle")
+        before = full(root)
+        r = DiagSD(root, inv).install(self.dpair())
+        self.eq(outside_diag(root), outside_diag_ref(before), "groove/ and the rest of the SD after diag-install")
+        with open(os.path.join(root, "groove-diag", "profile.txt"), "rb") as f:
+            self.eq(f.read(), PROFILE_BYTES, "profile.txt (14 bytes)")
+        self.eq(os.path.exists(os.path.join(root, "groove-diag", "engine.json")), False, "no engine.json in groove-diag")
+        st = DiagSD(root, inv).status(r["inventory"])
+        self.eq((st["profile"], st["problems"]), ("correct", []), "status")
+        # the normal installer keeps working next to it and never touches groove-diag
+        d_before = {k: v for k, v in full(root).items() if k.split("/")[0] == "groove-diag"}
+        SD(root).unassign(ID_B)
+        SD(root).assign(ID_B, 1)
+        self.eq({k: v for k, v in full(root).items() if k.split("/")[0] == "groove-diag"}, d_before, "groove-diag vs normal mode")
+        after_normal = outside_diag(root)            # normal mode may leave its own empty .installer folder
+        DiagSD(root, inv).uninstall(r["inventory"])
+        self.eq(full(root), after_normal, "whole SD identical after diag-uninstall")
+        return "diag-install -> status -> uninstall: whole SD (files+folders) identical; normal mode unaffected"
+
+    def diag_profile_states(self):
+        root, inv = self.diag_sd("diag-profile")
+        before = full(root)
+        r = DiagSD(root, inv).install(self.dpair())
+        prof = os.path.join(root, "groove-diag", "profile.txt")
+        os.remove(prof)
+        self.eq(DiagSD(root, inv).status(r["inventory"])["profile"], "absent", "missing profile.txt")
+        with open(prof, "wb") as f:
+            f.write(b"groove-diag/2\n")
+        st = DiagSD(root, inv).status(r["inventory"])
+        self.eq(st["profile"], "incorrect", "incorrect profile.txt")
+        if not st["problems"]:
+            raise AssertionError("an incorrect profile was not reported")
+        mid = full(root)
+        self.expect_error("DIAG_DISCREPANCY", lambda: DiagSD(root, inv).uninstall(r["inventory"]))
+        self.eq(full(root), mid, "refused uninstall must change nothing")
+        os.remove(prof)
+        u = DiagSD(root, inv).uninstall(r["inventory"])      # missing profile: the rest is still removed
+        self.eq(u["root_removed"], True, "root removed")
+        self.eq(full(root), before, "SD after missing-profile uninstall")
+        return "profile absent / incorrect reported; incorrect refuses removal (nothing changed); absent still removable"
+
+    def diag_leftover(self):
+        root, inv = self.diag_sd("diag-leftover")
+        for name in ("groove-diag", "GROOVE-DIAG"):
+            write(root, name + "/log/ht3.log", b"previous diagnostic run\n")
+            write(root, name + "/levels/x/manifest.json", b"{}")
+            write(root, name + "/profile.txt", b"groove-diag/2\n")
+            before = full(root)
+            try:
+                DiagSD(root, inv).install(self.dpair())
+            except DiagError as e:
+                self.eq(e.code, "DIAG_ROOT_EXISTS", "code")
+                ev = e.details
+            else:
+                raise AssertionError("install over a leftover must stop")
+            self.eq(full(root), before, f"{name}: leftover and SD untouched")
+            if not os.path.isfile(ev["listing"]) or ev["evidence_dir"].startswith(root):
+                raise AssertionError("evidence copy/listing missing or on the SD")
+            shutil.rmtree(os.path.join(root, name))
+        return "leftover groove-diag (and GROOVE-DIAG, wrong profile): copied+listed on the PC, nothing deleted, stopped"
+
+    def _diag_reference(self):
+        root, inv = self.diag_sd("diag-ref")
+        pre = full(root)
+        fs = FS()
+        DiagSD(root, inv, fs).install(self.dpair())
+        return pre, full(root), fs.steps
+
+    def diag_crash_every_step(self):
+        pre, post, n = self._diag_reference()
+        both = {"pre": 0, "post": 0}
+        for k in range(1, n + 1):
+            root, inv = self.diag_sd("diag-crash")
+            try:
+                DiagSD(root, inv, FS(crash_at=k)).install(self.dpair())
+            except SimulatedCrash:
+                pass
+            self.eq(outside_diag(root), outside_diag_ref(pre), f"step {k}: outside groove-diag after the crash")
+            DiagSD(root, inv).recover()
+            got = full(root)
+            if got not in (pre, post):
+                raise AssertionError(f"step {k}: neither the pre nor the post state after recover")
+            both["pre" if got == pre else "post"] += 1
+            shutil.rmtree(root)
+        return f"{n} crash points: recover always ends in the pre ({both['pre']}) or the post ({both['post']}) state"
+
+    def diag_io_error_every_step(self):
+        pre, post, n = self._diag_reference()
+        for k in range(1, n + 1):
+            root, inv = self.diag_sd("diag-io")
+            try:
+                r = DiagSD(root, inv, FS(fail_at=k)).install(self.dpair())
+                failed = False
+            except OSError:
+                failed = True
+            if not failed and r["cleanup_pending"]:
+                DiagSD(root, inv).recover()
+            self.eq(full(root), pre if failed else post, f"step {k}: state")
+            shutil.rmtree(root)
+        return f"{n} I/O error points: an error that is reported leaves the SD unchanged"
+
+    def diag_uninstall_faults(self):
+        root, inv = self.diag_sd("diag-un-ref")
+        r = DiagSD(root, inv).install(self.dpair())
+        fs = FS()
+        DiagSD(root, inv, fs).uninstall(r["inventory"])
+        done = full(root)
+        for mode in ("crash", "io"):
+            for k in range(1, fs.steps + 1):
+                root, inv = self.diag_sd("diag-un")
+                r = DiagSD(root, inv).install(self.dpair())
+                try:
+                    DiagSD(root, inv, FS(**{mode + "_at" if mode == "crash" else "fail_at": k})).uninstall(r["inventory"])
+                except (SimulatedCrash, OSError):
+                    pass
+                d = DiagSD(root, inv)
+                if d._gate_files() or os.path.lexists(d.lock_path):
+                    d.recover()
+                if os.path.exists(d.root):
+                    d.uninstall(r["inventory"])
+                self.eq(full(root), done, f"{mode} at step {k}: final state")
+                shutil.rmtree(root)
+        return f"{fs.steps} removal steps x (crash, I/O error): recover + uninstall always end with the SD as before"
+
+    def diag_discrepancies(self):
+        root, inv = self.diag_sd("diag-discrepancy")
+        r = DiagSD(root, inv).install(self.dpair())
+        base = os.path.join(root, "groove-diag")
+        cases = {"modified level file": lambda: open(os.path.join(base, "levels", ID_A, "manifest.json"), "ab").write(b" "),
+                 "foreign file next to ours": lambda: write(root, f"groove-diag/levels/{ID_A}/mine.txt", b"mine"),
+                 "foreign top-level file": lambda: write(root, "groove-diag/notes.txt", b"mine"),
+                 "modified registry": lambda: open(os.path.join(base, "slots.json"), "ab").write(b" ")}
+        for name, mutate in cases.items():
+            snap0 = full(root)
+            mutate()
+            mid = full(root)
+            self.expect_error("DIAG_DISCREPANCY", lambda: DiagSD(root, inv).uninstall(r["inventory"]))
+            self.eq(full(root), mid, f"{name}: nothing removed")
+            # undo our own test mutation byte-exactly so the next case starts clean
+            if name == "modified level file" or name == "modified registry":
+                p = os.path.join(base, "levels", ID_A, "manifest.json") if "level" in name else os.path.join(base, "slots.json")
+                with open(p, "rb") as f:
+                    data = f.read()[:-1]
+                with open(p, "wb") as f:
+                    f.write(data)
+            else:
+                os.remove(os.path.join(root, *("groove-diag/levels/%s/mine.txt" % ID_A if "next" in name else "groove-diag/notes.txt").split("/")))
+            self.eq(full(root), snap0, f"{name}: restored")
+        DiagSD(root, inv).uninstall(r["inventory"])
+        return "modified/foreign files stop the removal with nothing deleted; clean again once fixed"
+
+    def diag_lock_contention(self):
+        root, inv = self.diag_sd("diag-lock")
+        d = DiagSD(root, inv)
+        r = d.install(self.dpair())
+        os.makedirs(d.state, exist_ok=True)
+        holder = subprocess.Popen(
+            [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]);"
+             "from groove_package.lock import InstallerLock; lk = InstallerLock(sys.argv[2], sys.argv[3]); lk.acquire();"
+             "print('locked', flush=True); sys.stdin.read(); lk.release()", HERE, d.lock_path, d.mutex_path],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            if holder.stdout.readline().strip() != "locked":
+                raise AssertionError("holder did not lock")
+            before = full(root)
+            self.expect_error("LOCKED", d.recover)
+            self.expect_error("LOCKED", lambda: d.uninstall(r["inventory"]))
+            self.eq(full(root), before, "SD changed while the diagnostic lock was held")
+            # the normal-mode mutex is a different file: normal operations are not blocked by it
+            SD(root).unassign(ID_B)
+            SD(root).assign(ID_B, 1)
+            self.eq({k: v for k, v in full(root).items() if k.split("/")[0] == "groove-diag"},
+                    {k: v for k, v in before.items() if k.split("/")[0] == "groove-diag"}, "groove-diag changed")
+        finally:
+            holder.stdin.close()
+            holder.wait(30)
+        d.uninstall(r["inventory"])
+        return "recover/uninstall refused with LOCKED while another process held the diagnostic mutex; normal mode independent"
+
+    def diag_frozen_cli(self):
+        root, inv = self.diag_sd("diag-frozen-cli")
+        before = full(root)
+        a, b = os.path.join(FIXTURES, A10), os.path.join(FIXTURES, B10)
+        r = self.run_cli("diag-install", a, b, "--sd", root, "--inventory-dir", inv)
+        self.eq(r["rc"], 0, f"diag-install {r['out']} {r['err'][-200:]}")
+        invf = r["out"]["inventory"]
+        r2 = self.run_cli("diag-status", "--sd", root, "--inventory", invf)
+        self.eq((r2["rc"], r2["out"].get("problems")), (0, []), "diag-status")
+        r3 = self.run_cli("diag-install", a, "--sd", root, "--inventory-dir", inv)
+        self.eq((r3["rc"] != 0, r3["out"].get("code")), (True, "DIAG_ROOT_EXISTS"), "leftover")
+        r4 = self.run_cli("diag-uninstall", "--sd", root, "--inventory", invf, "--inventory-dir", inv)
+        self.eq(r4["rc"], 0, f"diag-uninstall {r4['out']}")
+        self.eq(full(root), before, "whole SD identical after the frozen CLI round trip")
+        return "frozen CLI: diag-install/status/leftover refusal/uninstall; SD identical"
+
     # ---------------------------------------------------------------- frozen CLI
     def run_cli(self, *args):
         p = subprocess.run([self.cli, "--json", *args], capture_output=True, text=True, timeout=120)
@@ -377,8 +624,17 @@ class Runner:
         self.check("lock-contention", self.lock_contention)
         self.check("lock-release-reacquire-race", self.lock_race)
         self.check("marker-withdrawn+recovery-evidence", self.marker_withdrawn)
+        self.check("diag-lifecycle", self.diag_lifecycle)
+        self.check("diag-profile-absent-or-incorrect", self.diag_profile_states)
+        self.check("diag-leftover-copy-and-stop", self.diag_leftover)
+        self.check("diag-crash-every-step+recover", self.diag_crash_every_step)
+        self.check("diag-io-error-every-step", self.diag_io_error_every_step)
+        self.check("diag-uninstall-crash-and-io-every-step", self.diag_uninstall_faults)
+        self.check("diag-uninstall-discrepancies", self.diag_discrepancies)
+        self.check("diag-lock-contention", self.diag_lock_contention)
         if self.cli:
             self.check("frozen-cli", self.frozen_cli)
+            self.check("diag-frozen-cli", self.diag_frozen_cli)
         return all(r["ok"] for r in self.results)
 
 

@@ -32,7 +32,8 @@ class SimulatedSD(unittest.TestCase):
         with open(report) as f:
             rep = json.load(f)
         self.assertTrue(rep["ok"])
-        self.assertGreaterEqual(len(rep["scenarios"]), 7)
+        self.assertGreaterEqual(len(rep["scenarios"]), 15)
+        self.assertGreaterEqual(sum(x["scenario"].startswith("diag-") for x in rep["scenarios"]), 8)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "sim")))  # removed without --keep
 
     def test_refuses_non_empty_folder(self):

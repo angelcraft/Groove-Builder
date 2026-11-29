@@ -4,6 +4,9 @@ name: GE-155 package installer (manual)
 # workflow artifact for testing and are never committed to the repository.
 on:
   workflow_dispatch:
+  push:   # TEMPORARY (owner-authorized run, pt172u); removed in the next commit
+    branches: [grok/groove-package-validator]
+    paths: [".github/workflows/package-installer.yml", "tools/**", "tests/package/**"]
   # NOTE: workflow_dispatch only works once this file is on the default branch. The authorized validation run
   # (run 46152652111) was started by a temporary branch push trigger, removed afterwards: re-add
   #   push: {branches: [grok/groove-package-validator], paths: [".github/workflows/package-installer.yml"]}

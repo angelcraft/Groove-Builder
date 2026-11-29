@@ -7,13 +7,14 @@
     {
       "python": "3.13.5",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 93,
+      "tests_run": 137,
       "failures": 0,
       "errors": 0,
       "skipped": [
+        "test_diag.CliAndGui.test_window_smoke: no tkinter display: No module named 'tkinter'",
         "test_gui.View.test_smoke: tkinter not available in this Python"
       ],
-      "subtests_passed": 1053,
+      "subtests_passed": 1489,
       "subtests_failed": 0,
       "subtests_per_test": {
         "test_archive.Corpus.test_invalid_fixtures": {
@@ -22,6 +23,70 @@
         },
         "test_archive.Corpus.test_valid_fixtures": {
           "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_then_recover": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_during_recovery": {
+          "passed": 198,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_tampered_journal_is_untrusted": {
+          "passed": 6,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_case_variants_and_profile_states": {
+          "passed": 15,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_status_reports_missing_or_wrong_profile": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.NormalModeLinks.test_levels_link_outside_the_sd_is_refused": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_count_and_duplicates": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_entry_validation_rejects_traversal_and_collisions": {
+          "passed": 8,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_valid_corpus_accepted": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_whole_invalid_corpus_is_refused_before_touching_anything": {
+          "passed": 113,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_changed_files_stop_everything": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_inventory_tampering": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_unknown_files_stop_everything": {
+          "passed": 4,
           "failed": 0
         },
         "test_engine_compat.Compat.test_marker_parsing": {
@@ -69,15 +134,7 @@
           "failed": 0
         },
         "test_review_7239548049.LockAcquireFailure.test_failures": {
-          "passed": 12,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_never_unlinks_foreign_lock_file": {
-          "passed": 2,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_own_lock_removed_and_keep_flag": {
-          "passed": 2,
+          "passed": 6,
           "failed": 0
         },
         "test_review_7239548049.RegistryCapable.test_contract_checked": {
@@ -104,18 +161,16 @@
           "passed": 113,
           "failed": 0
         }
-      },
-      "ok": true,
-      "setup": "system python, no tkinter"
+      }
     },
     {
       "python": "3.13.18",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 93,
+      "tests_run": 137,
       "failures": 0,
       "errors": 0,
       "skipped": [],
-      "subtests_passed": 1053,
+      "subtests_passed": 1489,
       "subtests_failed": 0,
       "subtests_per_test": {
         "test_archive.Corpus.test_invalid_fixtures": {
@@ -124,6 +179,70 @@
         },
         "test_archive.Corpus.test_valid_fixtures": {
           "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_then_recover": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_during_recovery": {
+          "passed": 198,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_tampered_journal_is_untrusted": {
+          "passed": 6,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_case_variants_and_profile_states": {
+          "passed": 15,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_status_reports_missing_or_wrong_profile": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.NormalModeLinks.test_levels_link_outside_the_sd_is_refused": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_count_and_duplicates": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_entry_validation_rejects_traversal_and_collisions": {
+          "passed": 8,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_valid_corpus_accepted": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_whole_invalid_corpus_is_refused_before_touching_anything": {
+          "passed": 113,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_changed_files_stop_everything": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_inventory_tampering": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_unknown_files_stop_everything": {
+          "passed": 4,
           "failed": 0
         },
         "test_engine_compat.Compat.test_marker_parsing": {
@@ -171,15 +290,7 @@
           "failed": 0
         },
         "test_review_7239548049.LockAcquireFailure.test_failures": {
-          "passed": 12,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_never_unlinks_foreign_lock_file": {
-          "passed": 2,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_own_lock_removed_and_keep_flag": {
-          "passed": 2,
+          "passed": 6,
           "failed": 0
         },
         "test_review_7239548049.RegistryCapable.test_contract_checked": {
@@ -206,18 +317,16 @@
           "passed": 113,
           "failed": 0
         }
-      },
-      "ok": true,
-      "setup": "uv python + Tk 9.0 under xvfb"
+      }
     },
     {
       "python": "3.9.25",
       "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
-      "tests_run": 93,
+      "tests_run": 137,
       "failures": 0,
       "errors": 0,
       "skipped": [],
-      "subtests_passed": 1053,
+      "subtests_passed": 1489,
       "subtests_failed": 0,
       "subtests_per_test": {
         "test_archive.Corpus.test_invalid_fixtures": {
@@ -226,6 +335,70 @@
         },
         "test_archive.Corpus.test_valid_fixtures": {
           "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_at_every_step_then_recover": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_crash_during_recovery": {
+          "passed": 198,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step": {
+          "passed": 25,
+          "failed": 0
+        },
+        "test_diag.Faults.test_io_error_at_every_step_of_uninstall": {
+          "passed": 16,
+          "failed": 0
+        },
+        "test_diag.Faults.test_tampered_journal_is_untrusted": {
+          "passed": 6,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_case_variants_and_profile_states": {
+          "passed": 15,
+          "failed": 0
+        },
+        "test_diag.Leftover.test_status_reports_missing_or_wrong_profile": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.NormalModeLinks.test_levels_link_outside_the_sd_is_refused": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_count_and_duplicates": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_entry_validation_rejects_traversal_and_collisions": {
+          "passed": 8,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_valid_corpus_accepted": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.PackageGates.test_whole_invalid_corpus_is_refused_before_touching_anything": {
+          "passed": 113,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_changed_files_stop_everything": {
+          "passed": 3,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_inventory_tampering": {
+          "passed": 4,
+          "failed": 0
+        },
+        "test_diag.Uninstall.test_unknown_files_stop_everything": {
+          "passed": 4,
           "failed": 0
         },
         "test_engine_compat.Compat.test_marker_parsing": {
@@ -273,15 +446,7 @@
           "failed": 0
         },
         "test_review_7239548049.LockAcquireFailure.test_failures": {
-          "passed": 12,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_never_unlinks_foreign_lock_file": {
-          "passed": 2,
-          "failed": 0
-        },
-        "test_review_7239548049.LockRelease.test_own_lock_removed_and_keep_flag": {
-          "passed": 2,
+          "passed": 6,
           "failed": 0
         },
         "test_review_7239548049.RegistryCapable.test_contract_checked": {
@@ -308,9 +473,7 @@
           "passed": 113,
           "failed": 0
         }
-      },
-      "ok": true,
-      "setup": "venv + Tk 8.6 + jsonschema under xvfb"
+      }
     }
   ],
   "base_commit": "d3c971f",
@@ -452,7 +615,7 @@
     }
   ],
   "windows_exe": "not built on Windows from this host; spec sanity-built with PyInstaller 6.22.3 on Linux (CLI + GUI); official build = windows-exe job (manual, needs owner authorization)",
-  "ci_run": {
+  "ci_run_previous": {
     "run": "https://github.com/angelcraft/Groove-Builder/actions/runs/46152652111",
     "commit": "1ba1d13",
     "authorized_by": "user t164u",
@@ -477,5 +640,13 @@
       "FAT32/exFAT removable media",
       "real SD/Switch"
     ]
+  },
+  "diagnostic_mode": {
+    "spec": "GE-154 comment 7257065167 + Codex DIAG_INSTALLER_CONTRACT.md @ 5c16651 (read-only)",
+    "root": "sd:/groove-diag/ (new; never groove/)",
+    "profile": "profile.txt = 'groove-diag/1' + LF (14 bytes), published last",
+    "tests": "tests/package/test_diag.py (43 tests; all 113 invalid corpus fixtures refused before touching the SD; crash/I/O error at every install, recovery and uninstall step; leftover copy-and-stop; tamper cases; lock; junction (Windows CI))",
+    "simulated_sd": "15/15 scenarios (8 diag-*); 17/17 with the frozen CLI",
+    "ci_run": "pending"
   }
 }

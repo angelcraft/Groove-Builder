@@ -52,6 +52,18 @@ class FS:
         os.mkdir(path)
         self.fsync_dir(os.path.dirname(path))
 
+    def mkdir_new(self, path):
+        """Create a directory that MUST NOT exist (raises FileExistsError): used for the diagnostic root."""
+        self._step(f"mkdir-new {path}")
+        os.mkdir(path)
+        self.fsync_dir(os.path.dirname(path))
+
+    def rmdir(self, path):
+        """Remove an EMPTY directory (OSError if it has content): never a recursive delete."""
+        self._step(f"rmdir {path}")
+        os.rmdir(path)
+        self.fsync_dir(os.path.dirname(path))
+
     def write_file(self, path, data: bytes):
         """Write a NEW file durably (path must not exist)."""
         self._step(f"write {path}")

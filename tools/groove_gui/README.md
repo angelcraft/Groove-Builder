@@ -13,6 +13,13 @@ El núcleo no importa tkinter ni nada de Windows, así que una app Android (Chaq
 6. En la lista: «Poner en A/B», «Quitar de la casilla», «Desinstalar...» (el guardado se conserva siempre).
 7. «Recuperar» si una operación se interrumpió (cierre, SD extraída...).
 
+### Modo diagnóstico (borrador)
+«Modo diagnóstico...» abre una ventana aparte: raíz de la SD, paquete A (y B opcional) **sintéticos ya validados**, e
+inventario. «Instalar diagnóstico» crea solo `groove-diag/` (nunca toca `groove/`) y rellena la ruta del inventario (guárdalo);
+«Estado» comprueba hashes y `profile.txt`; «Retirar» (con confirmación) quita solo lo que figura en el inventario con hash
+idéntico; «Recuperar» termina una operación interrumpida. Si ya había un `groove-diag`, lo copia y lista en el PC y se
+detiene sin borrar. Haz copia con JKSV antes de cualquier prueba con la consola.
+
 Sin `sd:/groove/engine.json` (publicado por GE-151 junto con un motor con cargador) **no se puede instalar**: la v0.5.x no lee `levels/`.
 
 ## Ejecutable para Windows (no incluido en el repo)

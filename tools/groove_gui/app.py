@@ -72,6 +72,8 @@ class App(ttk.Frame):
         self.b_uninstall = ttk.Button(acts, text="Desinstalar...", command=self.on_uninstall)
         for b in (self.b_assign_a, self.b_assign_b, self.b_unassign, self.b_uninstall):
             b.pack(side="left", padx=4)
+        self.b_diag = ttk.Button(acts, text="Modo diagnóstico...", command=self.on_diag)
+        self.b_diag.pack(side="left", padx=(24, 4))
 
         self.log = tk.Text(self, height=12, wrap="word", state="disabled")
         self.log.grid(row=6, column=0, columnspan=4, sticky="nsew")
@@ -165,6 +167,13 @@ class App(ttk.Frame):
         out = self.write(fn(sd, pid))
         self.refresh()
         return out
+
+    def on_diag(self):
+        """Explicit, separate window; the normal mode never redirects to groove-diag."""
+        from .diag_window import DiagWindow
+        top = tk.Toplevel(self.master)
+        self.diag = DiagWindow(top, confirm=self.confirm, ask_file=self.ask_file, ask_dir=self.ask_dir)
+        return self.diag
 
     def on_assign(self, idx):
         return self._with_selected(lambda sd, pid: ctl.assign(sd, pid, idx))

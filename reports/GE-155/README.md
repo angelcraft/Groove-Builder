@@ -1,4 +1,4 @@
-# Task report: GE-155 (ronda 3: revisión 7239548049 + ejecutable Windows + SD simulada)
+# Task report: GE-155 (ronda 4: modo diagnóstico `groove-diag` · ronda 3: revisión 7239548049 + ejecutable Windows + SD simulada)
 
 - Agent: Grok
 - Task ID: GE-155 — validador e instalador de paquetes `.groove` (host: Windows / Android)
@@ -6,6 +6,33 @@
 - Spec: GE-154 Draft 0.3 `docs/GROOVE_INTEGRATION_V0_DECISIONS.md` + Draft 0.2 perfil/esquema (`coordination/v0.6.0` @ `3642b7e`; TASKS.md @ `1e9855c`)
 - Working branch: `grok/groove-package-validator`
 - Status: ready for review (BORRADOR; decisiones V0 implementadas, sin congelación final)
+
+## Ronda 4 — Modo diagnóstico del instalador (GE-154 comentario 7257065167; diseño de Codex `5c16651`, solo lectura)
+Instalación **separada** en `sd:/groove-diag/`; nunca toca `groove/`, `atmosphere/`, `JKSV/` ni `switch/`. Solo dos paquetes
+sintéticos A/B ya validados (3 válidos / 113 inválidos del corpus + registro compatible); sin `engine.json`, módulos, IPS,
+subsdk ni partidas; nada del motor ni del juego va en el ejecutable. **Nada probado en hardware.**
+| Ruta | Qué |
+|---|---|
+| `tools/groove_package/diag.py` (nuevo) | `DiagSD.install/status/uninstall/recover`; `profile.txt` exacto (14 bytes) y último; inventario con SHA-256 **fuera** de la SD; retirada selectiva verificada por hash (todo se verifica antes de borrar nada; solo `rmdir` de carpetas vacías); resto previo → se copia y lista en el PC y **se para** sin borrar; rechazo de enlaces/junctions/puntos de reanálisis y colisiones por mayúsculas; diario e inventario como entrada no fiable. |
+| `tools/groove_package/fsops.py` | `mkdir_new` (exclusivo) y `rmdir` (solo vacías), ambos con inyección de fallos. |
+| `tools/groove_package/cli.py` | `diag-install`, `diag-status`, `diag-uninstall`, `diag-recover` (el instalador normal no llega a `groove-diag`). |
+| `tools/groove_gui/controller.py`, `diag_window.py`, `app.py` | Botón «Modo diagnóstico...» (ventana propia, con confirmación al retirar). |
+| `tools/groove_sd_sim.py` | 8 escenarios `diag-*` (+1 con la CLI congelada) sobre un `groove/` «en uso» idéntico antes/después. |
+| `tests/package/test_diag.py` | 43 pruebas: corpus 113/3, resto previo (variantes de mayúsculas, perfil ausente/incorrecto/sin LF/CRLF, archivo, enlace), cortes y errores de E/S en **cada** paso de instalar/recuperar/retirar, diario e inventario manipulados, lock (mutex+sentinela independientes del modo normal), junction (Windows), CLI, controlador, ventana, y política «sin binarios/activos en el `.exe`». |
+| `reports/GE-155/WINDOWS_VALIDATION.md` | §4c: procedimiento con SD simulada (JKSV primero). |
+
+El **lock** es el mismo mecanismo (mutex OS persistente + centinela retirable; la barrera es «centinela O diario»), pero con
+archivos propios `groove-diag/.installer.mutex` y `groove-diag/.installer/lock`: el modo normal y el diagnóstico no se bloquean
+ni se crean/borran archivos entre sí. Abierto para GE-151 (Codex): el motor debe ignorar `groove-diag/.installer.mutex` igual que
+`groove/.installer.mutex`.
+
+| Python | Pruebas | Fallos/errores | Subpruebas OK | Omitidas |
+|---|---|---|---|---|
+| 3.13.5 (sistema, sin tkinter) | 137 | 0 | 1489 | 2 (vistas GUI) |
+| 3.13.18 + Tk 9.0 (xvfb) | 137 | 0 | 1489 | 0 |
+| 3.9.25 + Tk 8.6 + jsonschema (xvfb) | 137 | 0 | 1489 | 0 |
+
+SD simulada: 15/15 escenarios (7 normales + 8 `diag-*`); 17/17 con la CLI congelada.
 
 ## Ronda 3 (revisión GE-154 de `d3c971f`, PR #8 comentario 7239548049)
 | Ruta | Qué |
