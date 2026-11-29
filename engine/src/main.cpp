@@ -18,6 +18,7 @@
 #include <nn/fs/fs_Types.h>
 
 #include "sigs.hpp"
+#include "sd_profile.hpp"
 #include "timeline.hpp"
 #include "multi.hpp"
 #include "gtf.hpp"
@@ -46,8 +47,8 @@ namespace {
 
 // ---------------------------------------------------------------- addresses
 // Offsets in main 1.0.x (build id 03FF4A3B EC96BDE3 A2E37CE3 AA4CAA0C ...).
-constexpr uint8_t kBuildId[16] = {0x03, 0xFF, 0x4A, 0x3B, 0xEC, 0x96, 0xBD, 0xE3,
-                                  0xA2, 0xE3, 0x7C, 0xE3, 0xAA, 0x4C, 0xAA, 0x0C};
+constexpr uint8_t kBuildId[20] = {0x03, 0xFF, 0x4A, 0x3B, 0xEC, 0x96, 0xBD, 0xE3,
+                                  0xA2, 0xE3, 0x7C, 0xE3, 0xAA, 0x4C, 0xAA, 0x0C, 0xAE, 0x89, 0x35, 0xA8};
 constexpr uintptr_t oHt2Ctor = 0x428D70, oWorker = 0x428EF0, oDtor = 0x4290F0;
 constexpr uintptr_t oInitSm = 0x138B10, oFadeScreen = 0x1366E0, oWaitReady = 0x1398B0,
     oSceneSetup = 0x136600, oPlayAnim = 0x4F8260, oPrepareSm = 0x139070, oWait = 0x514D70,
@@ -105,7 +106,7 @@ constexpr uintptr_t sSub = 0x2C78, sRunner = 0x2C80, sThreadIdx = 0x2C90, sScene
 uintptr_t gBase = 0;
 bool gActive = false;   // build id + signatures OK and hooks installed
 bool gFsOk = false;
-bool gLogOnly = false;  // build id OK but signatures off: ctor hook only writes the log
+
 bool gNoNativeResults = false;  // NO_NATIVE_RESULTS file present
 
 template <typename F>
@@ -115,7 +116,7 @@ T& at(void* p, uintptr_t off) { return *reinterpret_cast<T*>(reinterpret_cast<ui
 
 // ---------------------------------------------------------------- paths
 constexpr const char* kMount = "ht3sd";
-const char* kLogPath = "ht3sd:/groove/log/ht3.log";  // may switch to a fallback
+const char* kLogPath = GROOVE_SD_ROOT "/log/ht3.log";  // may switch to a fallback
 // v0.2: several custom stages can live on HT2 tiles; the first whose .gtl
 // "match" rule fits the selected menu tile (or that has a FORCE file) runs.
 struct StageDef {
@@ -126,15 +127,15 @@ struct StageDef {
     const char* noNative;  // NO_NATIVE_RESULTS file
 };
 constexpr StageDef kStages[] = {
-    {"ht3", "ht3sd:/groove/stages/ht3/ht3.gtl", "ht3sd:/groove/stages/ht3/FORCE", "ht3sd:/groove/stages/ht3/DISABLE",
-     "ht3sd:/groove/stages/ht3/NO_NATIVE_RESULTS"},
-    {"doublehell", "ht3sd:/groove/stages/doublehell/doublehell.gtl", "ht3sd:/groove/stages/doublehell/FORCE",
-     "ht3sd:/groove/stages/doublehell/DISABLE", "ht3sd:/groove/stages/doublehell/NO_NATIVE_RESULTS"},
+    {"ht3", GROOVE_SD_ROOT "/stages/ht3/ht3.gtl", GROOVE_SD_ROOT "/stages/ht3/FORCE", GROOVE_SD_ROOT "/stages/ht3/DISABLE",
+     GROOVE_SD_ROOT "/stages/ht3/NO_NATIVE_RESULTS"},
+    {"doublehell", GROOVE_SD_ROOT "/stages/doublehell/doublehell.gtl", GROOVE_SD_ROOT "/stages/doublehell/FORCE",
+     GROOVE_SD_ROOT "/stages/doublehell/DISABLE", GROOVE_SD_ROOT "/stages/doublehell/NO_NATIVE_RESULTS"},
 };
 constexpr int kStageCount = sizeof(kStages) / sizeof(kStages[0]);
 const StageDef* gStage = &kStages[0];   // stage chosen for the current HT2 object
 // save file name pattern (%s = stage name); may switch to a fallback location
-const char* kSaveFmt = "ht3sd:/groove/save/%s.json";
+const char* kSaveFmt = GROOVE_SD_ROOT "/save/%s.json";
 char gSavePath[96], gSaveTmpPath[100];
 
 // ---------------------------------------------------------------- logging
@@ -226,10 +227,23 @@ bool ensureFs() {
         logf("fs: MountSdCard(\"%s\") try %d failed rc=0x%x", kMount, gMountTries, (unsigned)rc.GetInnerValueForDebug());
         return false;
     }
+#ifdef GROOVE_VOLATILE_DIAGNOSTIC
+    // An installer prepares a fresh, diagnostic-only root before this game starts.
+    constexpr char tag[]="groove-diag/1\n";
+    nn::fs::FileHandle h{};
+    if(gFs.OpenFile(&h,GROOVE_SD_ROOT "/profile.txt",nn::fs::OpenMode_Read).IsFailure()){
+        gFsState=-1;return false;
+    }
+    char content[sizeof(tag)-1];long length=0;
+    bool owned=gFs.GetFileSize(&length,h).IsSuccess() && length==sizeof(content) &&
+        gFs.ReadFile(h,0,content,sizeof(content)).IsSuccess() && !memcmp(content,tag,sizeof(content));
+    gFs.CloseFile(h);
+    if(!owned){gFsState=-1;return false;}
+#endif
     gFsState = 1;
     gFsOk = true;
     logf("fs: SD mounted as \"%s\" (deferred mount, try %d)", kMount, gMountTries);
-    const char* dirs[] = {"ht3sd:/groove", "ht3sd:/groove/log", "ht3sd:/groove/save"};
+    const char* dirs[] = {GROOVE_SD_ROOT, GROOVE_SD_ROOT "/log", GROOVE_SD_ROOT "/save"};
     for (const char* d : dirs) {
         nn::Result r = gFs.CreateDirectory(d);
         logf("fs: CreateDirectory(%s) rc=0x%x%s", d, (unsigned)r.GetInnerValueForDebug(),
@@ -237,9 +251,11 @@ bool ensureFs() {
     }
     // Pick the first log location that is actually writable.
     static const char* const kLogCands[][2] = {
-        {"ht3sd:/groove/log/ht3.log", "ht3sd:/groove/save/%s.json"},
-        {"ht3sd:/groove/stages/ht3/ht3.log", "ht3sd:/groove/stages/ht3/%s_save.json"},
+        {GROOVE_SD_ROOT "/log/ht3.log", GROOVE_SD_ROOT "/save/%s.json"},
+        {GROOVE_SD_ROOT "/stages/ht3/ht3.log", GROOVE_SD_ROOT "/stages/ht3/%s_save.json"},
+#ifndef GROOVE_VOLATILE_DIAGNOSTIC
         {"ht3sd:/ht3.log", "ht3sd:/%s_save.json"},
+#endif
     };
     for (auto& c : kLogCands) {
         static const char kProbe[] = "";
@@ -337,9 +353,9 @@ V0Stat gV0Stat=nullptr;
 // Horizon FS module 2, description 1 = PathNotFound (0x202). Every other
 // failure stays unknown/blocked; OpenFile failure is NEVER treated as absence.
 int v0Path(const char* relative,char (&path)[192],bool file) {
-    if(!gFsOk || !gV0Stat || !relative || !*relative || *relative=='/' || strstr(relative,"..") || strstr(relative,"//"))return -1;
+    if(!gFsOk || !gV0Stat || !groove::safeSdRelative(relative) || !*relative || *relative=='/' || strstr(relative,"..") || strstr(relative,"//"))return -1;
     for(const char* c=relative;*c;++c)if(!((*c>='a'&&*c<='z')||(*c>='0'&&*c<='9')||*c=='.'||*c=='-'||*c=='/'))return -1;
-    int n=snprintf(path,sizeof(path),"ht3sd:/groove/%s",relative);if(n<=0 || n>=int(sizeof(path)))return -1;
+    int n=snprintf(path,sizeof(path),GROOVE_SD_ROOT "/%s",relative);if(n<=0 || n>=int(sizeof(path)))return -1;
     // Stat every traversed component, requiring directories before the leaf.
     for(char* c=path+7;;++c)if(*c=='/' || !*c){
         char saved=*c;*c=0;nn::fs::DirectoryEntryType type{};auto rc=gV0Stat(&type,path);*c=saved;
@@ -415,10 +431,10 @@ extern "C" __attribute__((used,retain,visibility("default"))) groove::v0::gsv::I
 // Short path sd:/groove/multi.* is tried before the historic
 // sd:/groove/stages/multi/multi.* location (backward compatible).
 const char* kMultiCand[] = {
-    "ht3sd:/groove/multi.gtf",
-    "ht3sd:/groove/stages/multi/multi.gtf",
-    "ht3sd:/groove/multi.gtl",
-    "ht3sd:/groove/stages/multi/multi.gtl",
+    GROOVE_SD_ROOT "/multi.gtf",
+    GROOVE_SD_ROOT "/stages/multi/multi.gtf",
+    GROOVE_SD_ROOT "/multi.gtl",
+    GROOVE_SD_ROOT "/stages/multi/multi.gtl",
 };
 constexpr int kMultiCandN = 4;
 const char* gMultiUsedPath = nullptr;
@@ -724,6 +740,9 @@ bool persistCustomSave(const char* path,const char* data,int size,int capacity) 
 
 // ---------------------------------------------------------------- save
 bool writeSave() {
+#ifdef GROOVE_VOLATILE_DIAGNOSTIC
+    return false; // legacy sessions never persist in the diagnostic profile
+#endif
     groove::TryLease lease(gInputBusy);
     if (!lease.held) { logf("save: input busy; not saved, destructor may retry"); return false; }
     if (!gFsOk || !gLogWritable) { logf("save: SD unavailable; not saved"); return false; }
@@ -764,9 +783,9 @@ bool writeSave() {
 // a LayeredFS file from the original through the romfs mount, so we look at
 // the SD path with the same fileExists() used for DISABLE/FORCE.
 constexpr const char* kCustomType01Spr =
-    "ht3sd:/atmosphere/contents/0100D9F01D474000/romfs/graph/scene/ring/type_01/bg.spr";
+    GROOVE_ROMFS_ROOT "/graph/scene/ring/type_01/bg.spr";
 constexpr const char* kCustomType01Tex =
-    "ht3sd:/atmosphere/contents/0100D9F01D474000/romfs/graph/scene/ring/type_01/bg.tex";
+    GROOVE_ROMFS_ROOT "/graph/scene/ring/type_01/bg.tex";
 
 // Set true only for the HT3 object, and only while orig() of the HT2 ctor
 // runs (SceneRing is constructed inside orig()). Always cleared afterwards.
@@ -1111,7 +1130,7 @@ HkTrampoline ht2CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, 
     // afterwards so a later native HT2/Double Hell ctor cannot leak it.
     if (!gActive) {
         void* r = orig(self, seq, b, c, d, e, f);
-        if (gLogOnly && ensureFs()) flushLog();
+
         return r;
     }
     void* stage = self;
@@ -1170,7 +1189,7 @@ HkTrampoline ht2CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, 
         // Do not load type_01 unless the user drops an ENABLE_TYPE01_BG
         // marker next to the pair (escape hatch; still unofficial pixels).
         bool leftover = hasCustomType01Bg();
-        bool enable = leftover && fileExists("ht3sd:/atmosphere/contents/0100D9F01D474000/romfs/graph/scene/ring/type_01/ENABLE_TYPE01_BG");
+        bool enable = leftover && fileExists(GROOVE_ROMFS_ROOT "/graph/scene/ring/type_01/ENABLE_TYPE01_BG");
         gForceRingType01Bg = enable;
         gSkyRemap = true;
         if (enable)
@@ -1246,8 +1265,8 @@ constexpr uintptr_t oR21SceneNames = 0xD4CF70;  // const char* names[24] ("SCENE
 constexpr int kR21Scenes = 24;
 constexpr int kMaxSlots = 32;
 
-const StageDef kMultiStage = {"multi", "ht3sd:/groove/stages/multi/multi.gtl", "ht3sd:/groove/stages/multi/FORCE",
-                              "ht3sd:/groove/stages/multi/DISABLE", "ht3sd:/groove/stages/multi/NO_NATIVE_RESULTS"};
+const StageDef kMultiStage = {"multi", GROOVE_SD_ROOT "/stages/multi/multi.gtl", GROOVE_SD_ROOT "/stages/multi/FORCE",
+                              GROOVE_SD_ROOT "/stages/multi/DISABLE", GROOVE_SD_ROOT "/stages/multi/NO_NATIVE_RESULTS"};
 bool gMultiActive = false;
 bool gMultiNoNative = false;
 bool gCueFnOk[groove::kCueFnCount];
@@ -1530,6 +1549,9 @@ void multiWorker(void* stage, void* th) {
 }
 
 bool writeMultiSave() {
+#ifdef GROOVE_VOLATILE_DIAGNOSTIC
+    return false; // legacy sessions never persist in the diagnostic profile
+#endif
     groove::TryLease lease(gInputBusy);
     if (!lease.held) { logf("save multi: input busy; not saved, destructor may retry"); return false; }
     if (!gFsOk || !gLogWritable) { logf("save multi: SD unavailable; not saved"); return false; }
@@ -2033,13 +2055,13 @@ bool nativeProloguePath(const char* p) {
 
 // Builds gProloguePath from a `prologue` value; returns it if usable, else nullptr.
 const char* resolvePrologue(const char* v) {
-    if (!v || !v[0]) return nullptr;
+    if (!groove::safeSdRelative(v) || strlen(v)+sizeof("graph/prologue/remix//prologue")>=sizeof(gProloguePath)) return nullptr;
     if (strchr(v, '/')) snprintf(gProloguePath, sizeof(gProloguePath), "%s", v);
     else snprintf(gProloguePath, sizeof(gProloguePath), "graph/prologue/remix/%s/prologue", v);
     if (nativeProloguePath(gProloguePath)) return gProloguePath;
     char a[200], b[200];
-    snprintf(a, sizeof(a), "ht3sd:/atmosphere/contents/0100D9F01D474000/romfs/%s.spr", gProloguePath);
-    snprintf(b, sizeof(b), "ht3sd:/atmosphere/contents/0100D9F01D474000/romfs/%s.tex", gProloguePath);
+    snprintf(a, sizeof(a), GROOVE_ROMFS_ROOT "/%s.spr", gProloguePath);
+    snprintf(b, sizeof(b), GROOVE_ROMFS_ROOT "/%s.tex", gProloguePath);
     if (fileExists(a) && fileExists(b)) return gProloguePath;
     logf("multi prologue: '%s' -> '%s' is not a game prologue and not on the SD -> native kept", v, gProloguePath);
     return nullptr;
@@ -2399,12 +2421,6 @@ extern "C" void hkMain() {
     logf("main base=0x%lx build id 03FF4A3B OK", (unsigned long)gBase);
     if (!checkSignatures()) {
         logf("signature check failed -> HT3 disabled, HT2 untouched");
-        // Log-only mode: if the ctor site itself is exactly as expected, hook it
-        // just to get this log onto the SD after boot. It never diverts a stage.
-        const uint32_t* c = reinterpret_cast<const uint32_t*>(gBase + oHt2Ctor);
-        if (c[0] == 0xA9BC7BFD && c[1] == 0xF9000BF7)
-            gLogOnly = ht2CtorHook.installAtOffset(main, oHt2Ctor).succeeded();
-        logf("log-only ctor hook: %d", gLogOnly);
         return;
     }
     logf("signatures OK (%d functions)", (int)(sizeof(kSigs) / sizeof(kSigs[0])));

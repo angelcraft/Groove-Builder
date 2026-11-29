@@ -10,7 +10,7 @@ extern "C" void hkMain(){
     out.version=1;
     const auto* module=hk::ro::getMainModule();
     if(!module){out.status=1;return;}
-    constexpr uint8_t id[]={3,255,74,59,236,150,189,227,162,227,124,227,170,76,170,12};
+    constexpr uint8_t id[]={3,255,74,59,236,150,189,227,162,227,124,227,170,76,170,12,174,137,53,168};
     auto* build=module->getBuildId();
     if(!build || __builtin_memcmp(build,id,sizeof(id))){out.status=2;return;}
     const auto text=module->text();

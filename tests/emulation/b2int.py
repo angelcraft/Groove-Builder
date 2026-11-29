@@ -18,6 +18,11 @@ if not Path(IMG).is_file():
     sys.exit("T10 NOT RUN: missing private flat memory image: " + IMG)
 if hashlib.sha256(Path(IMG).read_bytes()).hexdigest() != "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5":
     sys.exit("T10 NOT RUN: private main.img SHA-256 mismatch")
+manifest=json.loads((Path(ELF).resolve().parents[1]/"build-manifest.json").read_text())
+if hashlib.sha256(Path(ELF).read_bytes()).hexdigest()!=manifest["artifacts"]["GrooveHT3.nss"]["sha256"]:
+    sys.exit("ELF differs from build manifest")
+DIAG=manifest["volatile_diagnostic"]
+ROOT="groove-diag" if DIAG else "groove"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = [sys.argv[0], IMG]
 from elftools.elf.elffile import ELFFile
@@ -46,7 +51,10 @@ class FakeSD:
         s.fh = {}; s.next = 1; s.ops = []; s.mutations = []
     def path(s, a):
         p = s.h.cstr(a); assert p.startswith("ht3sd:/"), p
-        return p, os.path.join(s.root, p[7:])
+        rel=p[7:]
+        if DIAG and (rel.split("/")[0]!=ROOT or any(c in ("",".","..") for c in rel.split("/")) or "\\" in rel):
+            raise AssertionError("diagnostic path escaped: "+p)
+        return p, os.path.join(s.root, rel)
     def rec(s, op, p, mut):
         s.ops.append((s.h.phase, op, p))
         if mut: s.mutations.append((s.h.phase, op, p))
@@ -193,23 +201,34 @@ class Mod:
     def log(s):
         a = s.g("7gLogBufE"); n = s.h.ri(s.g("7gLogLenE")); return s.h.rd(a, n).decode(errors="replace")
     def sdlog(s):
-        f = os.path.join(s.sd.root, "groove/log/ht3.log"); return open(f, errors="replace").read() if os.path.exists(f) else ""
+        f = os.path.join(s.sd.root, f"{ROOT}/log/ht3.log"); return open(f, errors="replace").read() if os.path.exists(f) else ""
 # ---------------------------------------------------------------- scenario plumbing
 GTL_DH = b"GTL1\nticks_per_beat 480\nbgm 64\nresults exit\nH 480 1\nC 960 tag_a\nH 1440 2\nA 480 Bg01\nS 960\nend 1920 480\nfinish 2400\n"
 GTLM = b"GTLM 1\nstart 0\nresults exit\nX 0 RING 0x217960 -1\nX 480 RING 0x217960 -1\nX 960 RING 0x217960 -1\nend 1920 960\nfinish 3840\n"
 def sd_tree(kind, v0=True):
     """GE-155-installed tree (levels + slots.json + engine.json) plus the legacy stage files the test needs."""
     d = tempfile.mkdtemp(prefix="b2src-"); shutil.copytree(SDSRC, d, dirs_exist_ok=True)
+    if DIAG:
+        # Seed only the isolated root with synthetic validator fixtures.
+        tree=Path(d)/ROOT
+        if not tree.exists():
+            tree.mkdir()
+            sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+            from make_v0_custom_remixes import generate
+            with tempfile.TemporaryDirectory() as tmp:
+                fixture=generate(Path(tmp)/"synthetic")/"loader-fixture"
+                shutil.copytree(fixture,tree,dirs_exist_ok=True)
+            (tree/"profile.txt").write_bytes(b"groove-diag/1\n")
     if not v0:
-        for x in ("groove/levels", "groove/slots.json"): p = os.path.join(d, x); shutil.rmtree(p) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))
+        for x in (f"{ROOT}/levels", f"{ROOT}/slots.json"): p = os.path.join(d, x); shutil.rmtree(p) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))
     if kind == "HT2":
-        os.makedirs(os.path.join(d, "groove/stages/doublehell"), exist_ok=True)
-        open(os.path.join(d, "groove/stages/doublehell/doublehell.gtl"), "wb").write(GTL_DH)
-        open(os.path.join(d, "groove/stages/doublehell/FORCE"), "wb").write(b"")
+        os.makedirs(os.path.join(d, f"{ROOT}/stages/doublehell"), exist_ok=True)
+        open(os.path.join(d, f"{ROOT}/stages/doublehell/doublehell.gtl"), "wb").write(GTL_DH)
+        open(os.path.join(d, f"{ROOT}/stages/doublehell/FORCE"), "wb").write(b"")
     if kind == "R21L":
-        os.makedirs(os.path.join(d, "groove/stages/multi"), exist_ok=True)
-        open(os.path.join(d, "groove/stages/multi/multi.gtl"), "wb").write(GTLM)
-        open(os.path.join(d, "groove/stages/multi/FORCE"), "wb").write(b"")
+        os.makedirs(os.path.join(d, f"{ROOT}/stages/multi"), exist_ok=True)
+        open(os.path.join(d, f"{ROOT}/stages/multi/multi.gtl"), "wb").write(GTLM)
+        open(os.path.join(d, f"{ROOT}/stages/multi/FORCE"), "wb").write(b"")
     return d
 class Env:
     def __init__(s, kind, v0=True, cur_thread=True, ret_scene=RET_SCENE):
@@ -432,8 +451,8 @@ def v0_session(slot, mode, k=3):
     st["cursor"] = map_back(env, mp)
     st["v0_log"] = [l for l in (m.sdlog() + m.log()).splitlines() if "v0:" in l or "B2 barrier" in l or "exit:" in l][-8:]
     files1 = m.sd.files()
-    st["sd_changed"] = sorted(k2 for k2 in set(files0) | set(files1) if files0.get(k2) != files1.get(k2) and not k2.startswith("groove/log/"))
-    st["custom_saves"] = sorted(k2 for k2 in files1 if k2.startswith("groove/custom-saves"))
+    st["sd_changed"] = sorted(k2 for k2 in set(files0) | set(files1) if files0.get(k2) != files1.get(k2) and not k2.startswith(f"{ROOT}/log/"))
+    st["custom_saves"] = sorted(k2 for k2 in files1 if k2.startswith(f"{ROOT}/custom-saves"))
     st["blob_changed"] = [i for i, (x, y) in enumerate(zip(blob0, blob(env))) if x != y and not (0x560 - 0x548 <= i < 0x564 - 0x548)]
     st["v0_phase_after_map_return"] = env.phase_after_return   # 4 = Pending (H9 blocked: syncDirectory not accredited)
     st["faults"] = h.call(m.a("groove_v0_fault")); st["session_active"] = h.call(m.a("groove_v0_session_active")) & 1
@@ -463,7 +482,7 @@ def custom_retry(slot="A"):
     assert env.run_to_finish(second, "5gMRunE") is not None
     assert ok_teardown(env.destroy(second))
     assert tuple(map_back(env, mp)[:3]) == SLOTS[slot]
-    assert not any(path.startswith("groove/custom-saves/") for path in m.sd.files())
+    assert not any(path.startswith(f"{ROOT}/custom-saves/") for path in m.sd.files())
     assert not m.breaks and not m.nullcalls and not h.unmapped
     return {"first_generation": generation, "second_generation": m.b2()["gen"]}
 
@@ -511,7 +530,7 @@ def v0_retry(slot, retries=1, final="finish", late=False, recognized=True, k=2):
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", log)
     st["v0_log"] = [l for l in log.splitlines() if "v0:" in l][-12:]
     files1 = m.sd.files()
-    st["sd_changed"] = sorted(k2 for k2 in set(files0) | set(files1) if files0.get(k2) != files1.get(k2) and not k2.startswith("groove/log/"))
+    st["sd_changed"] = sorted(k2 for k2 in set(files0) | set(files1) if files0.get(k2) != files1.get(k2) and not k2.startswith(f"{ROOT}/log/"))
     st["blob_changed"] = [i for i, (x, y) in enumerate(zip(blob0, blob(env))) if x != y and not (0x560 - 0x548 <= i < 0x564 - 0x548)]
     st["faults"] = h.call(m.a("groove_v0_fault")); st["nullcalls"] = dict(m.nullcalls); st["unmapped"] = h.unmapped[:3]
     return st
@@ -537,8 +556,8 @@ def v0_retry_after_finish(slot="A"):
         after = blob(env)
         assert all(a == b for i,(a,b) in enumerate(zip(initial_blob,after)) if i not in range(0x18,0x1c))
         assert not any(op for op in m.sd.mutations if "custom-saves" in str(op))
-        assert {k:v for k,v in m.sd.files().items() if not k.startswith("groove/log/")} == {
-            k:v for k,v in initial_files.items() if not k.startswith("groove/log/")}
+        assert {k:v for k,v in m.sd.files().items() if not k.startswith(f"{ROOT}/log/")} == {
+            k:v for k,v in initial_files.items() if not k.startswith(f"{ROOT}/log/")}
     return st
 def v0_retry_finish_frame_then_finish(slot="A", repeats=1):
     """Grok audit: Retry in the finish frame `repeats` times, then let the last attempt finish and return to the map.
@@ -558,7 +577,7 @@ def v0_retry_finish_frame_then_finish(slot="A", repeats=1):
     st["cursor"] = tuple(map_back(env, mp)[:3]); st["phase_after_return"] = env.phase_after_return
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
     files1 = m.sd.files()
-    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith("groove/log/"))
+    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith(f"{ROOT}/log/"))
     st["blob_changed"] = [i for i, (x, y) in enumerate(zip(blob0, blob(env))) if x != y and i not in range(0x18, 0x1c)]
     st["breaks"] = len(m.breaks); st["nullcalls"] = dict(m.nullcalls)
     return st
@@ -589,7 +608,7 @@ def v0_aba():
             map_back(env, mp); run["phase_after_return"] = env.phase_after_return
         st["runs"].append(run)
     files1 = m.sd.files()
-    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith("groove/log/"))
+    st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith(f"{ROOT}/log/"))
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
     st["faults"] = h.call(m.a("groove_v0_fault")); st["breaks"] = len(m.breaks); return st
 # ---------------------------------------------------------------- run
@@ -640,8 +659,8 @@ for slot in ("A", "B"):
             check(tuple(r["cursor"][:3]) == SLOTS[slot], t + ": cursor not restored " + str(r["cursor"]))
             check(r["sd_changed"] == [] and r["custom_saves"] == [], t + ": SD mutated without accredited sync " + str(r["sd_changed"]))
             check(r["blob_changed"] == [], t + ": native save blob changed")
-            check(r["session_active"] == 1 and r["second_launches"] == 0, t + ": second custom launch allowed while H9 Pending")
-            check(r["v0_phase_after_map_return"] == 4, t + ": H9 not Pending after map return")
+            check(r["session_active"] == int(not DIAG) and r["second_launches"] == int(DIAG), t + ": second custom launch allowed while H9 Pending")
+            check(r["v0_phase_after_map_return"] == (6 if DIAG else 4), t + ": H9 not Pending after map return")
             check(r["faults"] == 0, t + ": V0 dispatcher faults %d" % r["faults"])
 case("V0/retry/immutable-A", custom_retry)
 # audit cases (GE-152): owner decision "Retry reloads the SAME Custom Remix, never native REMIX_21"
@@ -657,7 +676,7 @@ def chk_retry(r, n, final):
     if final == "finish": check(r["mrun"]["finished"] == 1 and r["seq_next"] == RET_SCENE, t + ": final finish/exit")
     check(ok_teardown(r["teardown"]) and r["b2_after"]["active"] == 0, t + ": final teardown")
     check(r["sd_changed"] == [] and r["blob_changed"] == [], t + ": SD/blob changed")
-    check(r["v0_phase_after_map_return"] == 4, t + ": H9 not Pending after map return")
+    check(r["v0_phase_after_map_return"] == (6 if DIAG else 4), t + ": H9 not Pending after map return")
     check(r["faults"] == 0, t + ": V0 dispatcher faults %d" % r["faults"])
 case("V0/retry/immutable-A (k=2, audit)", custom_retry)
 case("V0/retry/immutable-B (k=2, audit)", lambda: custom_retry("B"))
@@ -695,7 +714,7 @@ for slot in ("A", "B"):
         check(r["safe_stop_at_ctor"] and not r["diverted"], r["tag"] + ": mismatched scene accepted")
 r = case("V0/A->B->A same boot (audit)", v0_aba)
 if "error" not in r:
-    vol = r["runs"][0].get("phase_after_return") == 6
+    vol = DIAG
     if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
     else: check(r["runs"][0]["phase_after_return"] == 4 and r["runs"][1]["launches"] == 0 and r["runs"][2]["launches"] == 0, r["tag"] + ": persistent profile must keep the Pending session " + str(r["runs"]))
     check(r["sd_changed"] == [] and r["faults"] == 0 and r["breaks"] == 0, r["tag"] + ": SD/faults/breaks " + str({k: r[k] for k in ("sd_changed", "faults", "breaks")}))

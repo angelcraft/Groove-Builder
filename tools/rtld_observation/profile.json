@@ -1,0 +1,25 @@
+{
+  "format": "hoop-dx-loader-read-v1",
+  "source_sha256": {
+    "main": "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e",
+    "sdk": "ed23f788d9e4b27d726f60cdf64674f54f590113f584c0e9d9ec20e3f6c89a1a"
+  },
+  "main": {
+    "mod0_offset": 10907756,
+    "mod0_sha256": "360350cbce347ad6f5147d0ddd9d7c177b9479f0f0b4bd28301b9cc0573b5549",
+    "dynamic_offset": 14245520,
+    "module_object_offset": 17462040
+  },
+  "sdk": {
+    "mod0_offset": 6676508,
+    "mod0_sha256": "8986a91683e1d9de7943f3bcbc548f0d16a500ca69ff86671e95a1597bf2c256",
+    "dynamic_offset": 11848288,
+    "module_object_offset": 11964424
+  },
+  "sdk_anchor": {
+    "main_got_offset": 14307944,
+    "export_offset": 1366240,
+    "symbol": "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE"
+  },
+  "sdk_auto_list_offset": 12022896
+}

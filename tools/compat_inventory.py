@@ -10,6 +10,7 @@ Outputs (no file contents, only paths/sizes/SHA-256/offsets):
   - which subsdk slots are occupied
 Binaries are never copied or published by this tool."""
 import hashlib, json, os, struct, sys
+from pathlib import Path
 
 TITLE = "0100D9F01D474000"
 BUILD = "03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8"
@@ -54,12 +55,16 @@ def ips_ranges(data):
     else: raise ValueError("not an IPS/IPS32 file")
     out = []
     while True:
-        if data[pos:pos + len(eof)] == eof and pos + len(eof) >= len(data) - 3: break
+        if data[pos:pos + len(eof)] == eof:
+            if len(data)!=pos+len(eof):raise ValueError("IPS resizing/trailing bytes require review")
+            break
         if pos + w + 2 > len(data): raise ValueError("truncated record")
         off = int.from_bytes(data[pos:pos + w], "big"); pos += w
         size = int.from_bytes(data[pos:pos + 2], "big"); pos += 2
         if size == 0:   # RLE
+            if pos+3>len(data):raise ValueError("truncated RLE")
             size = int.from_bytes(data[pos:pos + 2], "big"); pos += 3
+            if not size:raise ValueError("zero-length RLE")
         else: pos += size
         out.append((off, size))
     return out
@@ -73,8 +78,12 @@ def overlaps(ranges):
     return hits
 
 def main(root, out=None):
+    source = Path(root).resolve(strict=True)
+    if not source.is_dir():raise ValueError("Expected a local copy of the SD directory")
+    if out and Path(out).resolve().is_relative_to(source):
+        raise ValueError("Write the report outside the SD copy")
     rep = {"tool": "groove compat_inventory/1", "read_only_copy": os.path.abspath(root), "files": {}}
-    for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "Orochi"):
+    for rel in (f"atmosphere/contents/{TITLE}", "atmosphere/exefs_patches", "groove", "groove-diag", "Orochi"):
         rep["files"][rel] = walk(root, rel)
     exefs = os.path.join(root, f"atmosphere/contents/{TITLE}/exefs")
     rep["exefs_slots"] = sorted(os.listdir(exefs)) if os.path.isdir(exefs) else []
@@ -89,7 +98,8 @@ def main(root, out=None):
         except ValueError as x: item["error"] = str(x)
         rep["ips"].append(item)
     txt = json.dumps(rep, indent=1)
-    if out: open(out, "w").write(txt)
+    if out:
+        with open(out, "x") as stream: stream.write(txt)
     else: print(txt)
     return rep
 

@@ -12,7 +12,10 @@ class CompatInventory(unittest.TestCase):
             rec = (0x4EFE80 + 0x100).to_bytes(3, "big") + (4).to_bytes(2, "big") + b"\x00\x00\x00\x14"
             rle = (0x100).to_bytes(3, "big") + b"\x00\x00" + (8).to_bytes(2, "big") + b"\xAA"
             open(os.path.join(pd, ci.BUILD + ".ips"), "wb").write(b"PATCH" + rec + rle + b"EOF")
-            rep = ci.main(root, os.path.join(root, "out.json"))
+            with tempfile.TemporaryDirectory() as reports:
+                rep = ci.main(root, os.path.join(reports, "out.json"))
+                with self.assertRaises(FileExistsError): ci.main(root, os.path.join(reports,"out.json"))
+            with self.assertRaises(ValueError): ci.main(root, os.path.join(root,"out.json"))
             self.assertEqual(rep["exefs_slots"], ["main.npdm", "subsdk1", "subsdk5"])
             ips = rep["ips"][0]; self.assertTrue(ips["build_match"])
             self.assertEqual([h["site"] for h in ips["overlaps_engine_sites"]], ["GetMessage"])

@@ -11,6 +11,8 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         output=Path(directory)
         flags=['g++','-std=c++17','-g','-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all']
+        run(*flags,'-DGROOVE_VOLATILE_DIAGNOSTIC','-Iengine/src','tests/test_diag_paths.cpp','-o',str(output/'diag-paths'))
+        run(str(output/'diag-paths'))
         run(*flags,'-pthread','-Iengine/src','tests/test_engine_safety.cpp','engine/src/gtf.cpp','engine/src/multi.cpp','engine/src/timeline.cpp','-o',str(output/'safety'))
         run(str(output/'safety'))
         run(*flags,'-Iengine/src','tests/test_v0_native.cpp','engine/src/v0_native.cpp','engine/src/v0_loader.cpp','engine/src/gtf.cpp','engine/src/multi.cpp','engine/src/timeline.cpp','-o',str(output/'v0'));run(str(output/'v0'))

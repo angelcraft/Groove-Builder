@@ -275,3 +275,35 @@ No hay autorización física ni publicación de binarios.
   inventario/hash y rollback selectivo verificado.
 - `OROCHI_HOOPDX_COMPAT.md` y `tools/compat_inventory.py`: inventario de solo lectura sobre una copia de la SD.
 - La propuesta `grok/v0-retry-proposal` (`f65c778`) se conserva como referencia.
+
+## Después de 6edc0fd — raíz diagnóstica y observación
+
+Se conserva la auditoría de Grokki: 62/62 del perfil persistente en su entorno.
+La raíz de --volatile-diagnostic es ht3sd:/groove-diag. Sólo se habilita tras
+leer profile.txt exacto en el contexto normal del juego. Los 29 paths SD del
+ELF final pertenecen a esa raíz, incluidos loader, registro, gates, logs,
+recursos y rutas legacy. No hay fallback a la raíz de la tarjeta. GSV1 queda
+volátil y los escritores legacy deshabilitados. El motor de producción mantiene
+su raíz. El fallo de firma ha dejado de instalar el hook de logging anterior.
+
+El contrato de staging y retirada está en DIAG_INSTALLER_CONTRACT.md.
+Se han parametrizado las expectativas de fase y segundo lanzamiento del harness
+con el perfil del manifiesto vinculado al ELF. FakeSD rechaza accesos fuera de la
+raíz y prepara la fixture con el generador de paquetes sintéticos. Falta repetir
+esa integración con main.img privado; no se atribuyen los 62 casos al perfil nuevo.
+
+Validación local: 21 unittest Python, 19 casos GTF, ocho ejecutables host con
+ASan/UBSan (sin LSan), incluidos A→B→A y rutas de escape. Falta el roundtrip
+opcional multi_prueba.gtl. Ambos perfiles ARM64 compilan. hkMain observe-only
+comprobó 93 firmas sintéticas y el ID GNU completo; el lector pasó cuatro casos
+offline (éxito, proceso cambiado, RX cambiado, muestra inestable). Las pruebas
+están en check_diag_profiles.py y check_observe_arm64.py. No se habló con ninguna
+consola. Ni el nombre del proceso ni el transporte acreditan hardware por sí solos.
+
+Fase 1a: compat_inventory.py sobre COPIA de SD; el JSON debe ser nuevo y estar
+fuera de la copia. Para 1b, el lector localiza el módulo sin escaneo mediante
+la lista RTLD validada, comprueba ELF/NSO y exige dos lecturas coincidentes.
+No hay log en SD ni GDB. Faltan revisión del lector para este build, inventario
+efectivo de Orochi/HoopDX/IPS y aceptación del modo separado por GE-155. No
+se reserva subsdk4 ni se emite marker/ZIP instalable. Siguen pendientes la pila,
+instalación parcial y exclusión del Runner en Horizon. No hay prueba física.

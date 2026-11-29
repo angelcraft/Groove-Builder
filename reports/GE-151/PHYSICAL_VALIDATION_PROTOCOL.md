@@ -18,9 +18,10 @@ aprobación de GE-154. Lo prepara Grok (auditor GE-152).
      toca un archivo ajeno no inventariado.
 2. **La línea base es la configuración actual con sus mods, no "de fábrica".** El objetivo final es volver
    exactamente a esa configuración.
-3. **Raíz de diagnóstico aislada.** Siempre que exista, el perfil de diagnóstico del motor y el instalador usan una
-   raíz separada (p. ej. `sd:/groove-diag/`) y no escriben en `sd:/groove/` del propietario. Hoy no existe; es un
-   requisito para Codex y GE-155 (§10). Sin ella, las fases 3 y 4 requieren la restauración selectiva de §9.
+3. **Raíz aislada obligatoria.** El perfil volátil de GE-151 usa exclusivamente
+   `sd:/groove-diag/`. El contrato dedicado de GE-155 está en DIAG_INSTALLER_CONTRACT.md.
+   Si Installer no soporta ese modo, quedan bloqueadas las fases activas. No usar
+   la raíz del propietario como alternativa.
 4. **Sin marcadores ni capacidades fabricadas.**
    - No se escribe `engine.json` a mano.
    - El perfil de diagnóstico debe declararse como tal: sin marker de producción, sin progreso persistente, sin
@@ -56,8 +57,7 @@ Con el juego cerrado, generar `baseline/` en el PC:
 
 ## 2. Registros por fase
 
-- `ht3.log` del motor: sólo en los perfiles activos (fase 2 y siguientes). Es el de la raíz de diagnóstico, o
-  `sd:/groove/log/ht3.log` si no existe raíz aislada. El perfil observe-only no lo genera.
+- `ht3.log` del motor: sólo en los perfiles activos (fase 2 y siguientes). Sólo se admite `sd:/groove-diag/log/ht3.log`. El perfil observe-only no lo genera.
   Se copia al PC como `F<n>-ht3.log`. Si el propietario ya tenía un `ht3.log`, se restaura en §9.
 - `atmosphere/crash_reports/` y `fatal_reports/`: archivos nuevos. Si aparece alguno, se aborta.
 - Inventario completo I1–I5 tras cada fase y diff contra la fase anterior y contra `baseline/`.
@@ -79,9 +79,7 @@ Con los mods existentes y sin módulo nuevo:
 
 - `hkMain` se ejecuta en la inicialización de rtld, **antes de `nninitStartup`**. Ahí no se puede usar `nn::fs` y
   no se acepta un hook encubierto para volcar el log.
-  - El modo "log-only" del motor de producción instala un hook en el ctor HT2 cuando fallan las firmas
-    (`main.cpp`, rama `checkSignatures()` de `hkMain`). Por eso el motor de producción **no** sirve como
-    observación.
+  - Un fallo de firma en el motor también retorna sin instalar el antiguo hook log-only.
 - **1a (permitida en cuanto se autorice):** observación externa sin módulo nuevo.
   - Leer en el PC, sin escribir nada, el inventario I1/I2/I4.
   - Ejecutar `tools/compat_inventory.py` sobre la **copia** del PC.
@@ -91,7 +89,7 @@ Con los mods existentes y sin módulo nuevo:
   - Su único resultado es `groove_observation`, en la RAM propia del módulo. Son cinco u32: `version`, `status`,
     `checked`, `mismatches` y `firstMismatch`.
   - Valores de status:
-    - **4**: el prefijo del Build ID y las 93 parejas de firmas coinciden durante `hkMain`;
+    - **4**: el identificador GNU completo de 20 bytes y las 93 parejas de firmas coinciden durante `hkMain`;
     - **1**: falta main;
     - **2**: el Build ID es distinto;
     - **3**: hay discrepancias de firmas;
@@ -108,7 +106,11 @@ Con los mods existentes y sin módulo nuevo:
     comporta igual".
   - Un status 4 durante `hkMain` tampoco excluye que un módulo cargado después (HoopDX en `subsdk5`) o un hook
     tardío de Orochi modifique esos sitios.
-  - **Bloqueada** hasta que GE-154 acredite el lector.
+  - Lector preparado: tools/read_observe_result.py recibe el directorio de compilación
+    observe-only y la IP privada de un sys-botbase ya instalado. Comprueba el manifiesto,
+    el ELF/NSO, la lista RTLD con main y SDK fijados, la identidad del título, todo RX
+    antes y después y dos muestras del símbolo. No toma una dirección de otra sesión.
+    Se probó con transporte sintético; fase 1b bloqueada hasta revisión GE-154.
   - El módulo observe-only ocupa el slot propio. El `subsdk4` anterior se respalda y se restaura igual que en
     §9.3.
 

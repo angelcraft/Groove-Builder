@@ -34,6 +34,8 @@ def verify(elf):
     m.put(main+88,struct.pack('<Q',bid))
     assert observe()[1] == 2
     m.put(bid,bytes.fromhex('03ff4a3bec96bde3a2e37ce3aa4caa0c'))
+    assert observe()[1] == 2  # first 16 bytes alone do not identify the executable
+    m.put(bid+16,bytes.fromhex('ae8935a8'))
     for off,first,second in rows:
         m.put(GAME+int(off,16),struct.pack('<2I',int(first,16),int(second,16)))
     assert observe() == (1,4,len(rows),0,0)
