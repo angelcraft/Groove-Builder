@@ -4,8 +4,10 @@ A66000 CreateThread, A66010/A66020 thread attrs, A66030 StartThread, A65FE0 Wait
 A66090 InitializeEvent, A66060 FinalizeEvent, A66070 SignalEvent, A66080 WaitEvent (auto-clear model)."""
 from harness import *
 class Sched:
-    def __init__(self, h):
+    def __init__(self, h, stack_peaks=None):
         self.h = h; self.th = {}; self.sig = {}; self.cur = "main"; self.block = None; self.log = []
+        self.stack_peaks = stack_peaks
+        self.stack_origins = {}
         self.order = []
         P = {0xA66000: self.create, 0xA66010: lambda a: 0, 0xA66020: lambda a: 0, 0xA66030: self.start,
              0xA65FE0: self.join, 0xA65FF0: lambda a: (self.ev("destroy", a[0]), 0)[1], 0xA66090: self.einit,
@@ -50,7 +52,22 @@ class Sched:
         if ctx is not None: mu.context_restore(ctx); pc = mu.reg_read(UC_ARM64_REG_PC)
         if regs:
             for r, v in regs.items(): mu.reg_write(r, v)
-        mu.emu_start(pc, RET, count=count)
+        trace = None
+        if self.stack_peaks is not None:
+            if regs is not None:
+                self.stack_origins[self.cur] = regs[UC_ARM64_REG_SP]
+            origin = self.stack_origins[self.cur]
+            def sample(cpu, address, size, data):
+                depth = origin - cpu.reg_read(UC_ARM64_REG_SP)
+                if depth < 0:
+                    raise ValueError("SP above scheduled thread entry")
+                self.stack_peaks[self.cur] = max(depth, self.stack_peaks.get(self.cur, 0))
+            trace = mu.hook_add(UC_HOOK_CODE, sample)
+        try:
+            mu.emu_start(pc, RET, count=count)
+        finally:
+            if trace is not None:
+                mu.hook_del(trace)
         if self.block is not None: return self.block
         if mu.reg_read(UC_ARM64_REG_PC) == RET: return None
         return ("budget", mu.context_save())

@@ -394,3 +394,37 @@ Ver OROCHI_RECORDER_REVIEW.md. Compatible según el código fuente de ambos proy
 wait/initSubScene bajan de ALTA a BAJA solo para a190d14. b2int foreign_recorder: T10 66/66 en ambos perfiles.
 Pendiente: el JSON `--detail` del usuario (comandos exactos en §9; herramienta fijada en 5c0694a), la identidad del subsdk1 (`recorder_headers`) y HoopDX.
 Build de Orochi no reproducido (LTO lld 19 segfault). Sin pruebas físicas ni instalación.
+
+### GE-154 · revisión de publicación y pila desde 874f9e6
+
+Observe-only: ver OBSERVE_PHASE1B_ES.md. Cota local demostrada de 32 bytes
+desde hkMain. El grupo activo sigue bloqueado por separado.
+
+Hakkun prepara el trampoline y publica su caché antes de escribir el sitio.
+HookNInstr rechaza un objeto ya instalado. RoModule::writeRo rechaza los
+mapeos ausentes y los rangos inválidos antes del memcpy. En caso de Result
+fallido HookNInstr limpia su bookkeeping; esto no revierte prefijos anteriores.
+Tras el callback opcional writeRo escribe por el alias RW y llama clearCache
+con la dirección RX. En el ELF activo __clear_cache contiene DC CVAU, DSB ISH,
+IC IVAU, DSB ISH e ISB. El indicador TLS de mantenimiento pertenece al hilo
+actual. Ninguno de estos pasos demuestra exclusión de otros ejecutores, ni
+recuperación de una excepción dentro de memcpy o de la publicación. El flush
+por la dirección RX tampoco establece por sí solo la coherencia de los alias
+en la configuración física. Arrancar antes de nnMain no acredita que todos los
+demás módulos estén inactivos.
+
+B2 instala primero los observadores y finalmente destroyPending; una cadena
+corta puede dejar un prefijo instalado. HT2 y Multi instalan destructor,
+trabajador y constructor consecutivamente. Los hooks opcionales se instalan
+individualmente. V0 publica gV0Live después del último sitio; su passthrough
+depende de un trampoline íntegro. Ningún grupo acredita una transacción
+de escritura/retirada frente a hilos ya ejecutando. No probar el motor activo.
+
+T10 admite B2INT_STACK=1 para registrar en el JSON la profundidad observada
+por hilo en las llamadas del planificador, incluidas reanudaciones. Se ha probado
+la atribución con dos funciones ARM64 controladas. El planificador crea pilas
+sintéticas y modela CreateThread/WaitThread/DestroyThread. La salida no mide
+el interior del SDK ni el margen por hilo en Switch. Para cerrar el activo se
+necesitan cuerpos SDK y resolución de callbacks de las rutas efectivas, capacidad
+y SP disponible al entrar en cada hilo, y justificación del peor recorrido.
+El main.img privado y el SDK del título no están presentes en este checkout.

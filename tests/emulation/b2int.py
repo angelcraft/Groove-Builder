@@ -221,10 +221,14 @@ def sd_tree(kind, v0=True):
         open(os.path.join(d, f"{ROOT}/stages/multi/multi.gtl"), "wb").write(GTLM)
         open(os.path.join(d, f"{ROOT}/stages/multi/FORCE"), "wb").write(b"")
     return d
+STACK_SAMPLES = []
 class Env:
     def __init__(s, kind, v0=True, cur_thread=True, ret_scene=RET_SCENE):
         s.kind = kind
-        h = s.h = E.mk("HT2" if kind == "HT2" else "R21"); S = s.S = Sched(h); h.phase = "build"
+        h = s.h = E.mk("HT2" if kind == "HT2" else "R21")
+        peaks = {} if os.environ.get("B2INT_STACK") == "1" else None
+        if peaks is not None: STACK_SAMPLES.append(peaks)
+        S = s.S = Sched(h, peaks); h.phase = "build"
         s.code = X.install_code(h)
         h.appends = collections.Counter()
         h.pre[X.APPEND] = lambda hh, a: (hh.appends.update([hh.phase.split(":")[0]]), None)[1]
@@ -287,6 +291,7 @@ def case(tag, fn):
         os.close(rd)
         try: r = fn()
         except Exception as e: r = {"error": repr(e)[:300], "tb": traceback.format_exc()[-1500:]}
+        if STACK_SAMPLES: r["scheduled_sp_depth_bytes_sdk_modelled"] = STACK_SAMPLES
         os.write(wr, json.dumps(r, default=str).encode()); os._exit(0)
     os.close(wr); data = b""
     while True:
