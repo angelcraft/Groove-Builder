@@ -52,10 +52,60 @@ def inspect(data, *, all_records=False):
                     list(record) for record in struct.iter_unpack(
                         fmt, data[section["start"]:section["end"]])
                 ]
+    # Header words 8–11 match the name counts in sections 8–11.
+    # A u16 directory immediately precedes each string pool.
+    name_indexes = {}
+    for index in range(8, 12):
+        section = sections[index]
+        count = header[index]
+        start = sections[index - 1]["end"]
+        end = start + count * 2
+        if not count or end > section["start"]:
+            continue
+        offsets = [offset for (offset,) in struct.iter_unpack(
+            "<H", data[start:end])]
+        pool = data[section["start"]:section["end"]]
+        entries = []
+        for ordinal, offset in enumerate(offsets):
+            stop = pool.find(b"\0", offset)
+            name = pool[offset:stop]
+            if (stop <= offset or (offset and pool[offset - 1] != 0)
+                    or not all(32 <= byte < 127 for byte in name)):
+                break
+            entries.append({"ordinal": ordinal, "offset": offset, "name": name.decode("ascii")})
+        if len(entries) == count:
+            name_indexes[str(index)] = entries
+
     links = inspect_sprite_references(data, header, sections, records, all_records)
+    # Candidate name ordinal -> section 3 index -> 60-byte record span.
+    # Bounds support the join, but do not establish playback order or timing.
+    candidates = []
+    if all_records and links and "11" in name_indexes and "3" in records:
+        start = sections[2]["end"]
+        end = start + header[6] * 12
+        if 0 <= sections[3]["start"] - end < 16 and not any(
+            data[end:sections[3]["start"]]
+        ):
+            channels = records["3"]["records"]
+            for name_index, channel_index, flags in struct.iter_unpack("<3I", data[start:end]):
+                if name_index >= len(name_indexes["11"]) or channel_index >= len(channels):
+                    candidates = []
+                    break
+                first, count = channels[channel_index][:2]
+                if first < 0 or count < 0 or first + count > links["record_count"]:
+                    candidates = []
+                    break
+                candidates.append({
+                    "name": name_indexes["11"][name_index]["name"],
+                    "channel_index_candidate": channel_index,
+                    "raw_tag": flags,
+                    "sprite_indices": [
+                        record["sprite_index"] for record in links["records"][first:first + count]
+                    ],
+                })
     return {"byte_length": len(data), "header": header, "sections": sections,
             "printable_string_tables": names, "fixed_record_candidates": records,
-            "sprite_references": links}
+            "sprite_references": links, "name_indexes": name_indexes, "name_channel_candidates": candidates}
 
 
 def inspect_sprite_references(data, header, sections, records, all_records):

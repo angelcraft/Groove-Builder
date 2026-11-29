@@ -4,7 +4,8 @@ import type { LocalAssetRecord } from '../engine/localAssetVault.ts';
 export function LocalAtlasInspector({ asset }: { asset: LocalAssetRecord }) {
   const [index, setIndex] = useState(0);
   const frames = asset.atlasFrames ?? [];
-  const frame = frames[index] ?? frames[0];
+  const selected = frames[index] ? index : 0;
+  const frame = frames[selected];
   if (!frame || !asset.imageDataUrl || !asset.width || !asset.height) return null;
 
   return (
@@ -14,12 +15,22 @@ export function LocalAtlasInspector({ asset }: { asset: LocalAssetRecord }) {
         Frame
         <select
           className="bg-slate-900 rounded px-2 py-1"
-          value={frames[index] ? index : 0}
+          value={selected}
           onChange={(event) => setIndex(Number(event.target.value))}
         >
           {frames.map((item, i) => <option key={i} value={i}>{item.name}</option>)}
         </select>
       </label>
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" disabled={selected === 0} onClick={() => setIndex(selected - 1)}>
+          Previous frame
+        </button>
+        <span aria-live="polite">{selected + 1} / {frames.length}</span>
+        <button type="button" disabled={selected === frames.length - 1}
+          onClick={() => setIndex(selected + 1)}>
+          Next frame
+        </button>
+      </div>
       <svg
         className="mt-2 h-32 max-w-full bg-slate-900"
         role="img"
