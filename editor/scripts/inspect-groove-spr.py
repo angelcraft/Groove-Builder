@@ -80,6 +80,8 @@ def inspect(data, *, all_records=False):
     # Candidate name ordinal -> section 3 index -> 60-byte record span.
     # Bounds support the join, but do not establish playback order or timing.
     candidates = []
+    channel_diagnostic = None
+    remaining_sprite_indices = 65_536
     if all_records and links and "11" in name_indexes and "3" in records:
         start = sections[2]["end"]
         end = start + header[6] * 12
@@ -89,12 +91,16 @@ def inspect(data, *, all_records=False):
             channels = records["3"]["records"]
             for name_index, channel_index, flags in struct.iter_unpack("<3I", data[start:end]):
                 if name_index >= len(name_indexes["11"]) or channel_index >= len(channels):
-                    candidates = []
+                    channel_diagnostic = "Name or channel index is out of range"
                     break
                 first, count = channels[channel_index][:2]
                 if first < 0 or count < 0 or first + count > links["record_count"]:
-                    candidates = []
+                    channel_diagnostic = "Channel record span is out of range"
                     break
+                if count > remaining_sprite_indices or len(candidates) >= 16_384:
+                    channel_diagnostic = "Candidate output budget exceeded"
+                    break
+                remaining_sprite_indices -= count
                 candidates.append({
                     "name": name_indexes["11"][name_index]["name"],
                     "channel_index_candidate": channel_index,
@@ -103,9 +109,12 @@ def inspect(data, *, all_records=False):
                         record["sprite_index"] for record in links["records"][first:first + count]
                     ],
                 })
+    if channel_diagnostic:
+        candidates.clear()
     return {"byte_length": len(data), "header": header, "sections": sections,
             "printable_string_tables": names, "fixed_record_candidates": records,
-            "sprite_references": links, "name_indexes": name_indexes, "name_channel_candidates": candidates}
+            "sprite_references": links, "name_indexes": name_indexes, "name_channel_candidates": candidates,
+            "name_channel_diagnostic": channel_diagnostic}
 
 
 def inspect_sprite_references(data, header, sections, records, all_records):
