@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from 'react';
+import { parseNativeSpr, sampleNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
+import type { Timeline } from '../engine/gtfEngine.ts';
+import { TPB } from '../engine/cues.ts';
+
+export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline; currentTick: number}) {
+  const [spr, setSpr] = useState<NativeSpr>();
+  const [atlas, setAtlas] = useState<HTMLImageElement>();
+  const [name, setName] = useState('Jump');
+  const [time, setTime] = useState(0);
+  const [unitsPerBeat, setUnitsPerBeat] = useState('');
+  const [error, setError] = useState('');
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const cue = timeline.events.filter(e => e.op === 'call' && e.game === 'RING' && e.fn === 0x217960 && e.tick <= currentTick).at(-1);
+  const synchronized = unitsPerBeat !== '' && Number(unitsPerBeat) > 0 && cue;
+  const sampleTime = synchronized ? (currentTick - cue.tick) / TPB * Number(unitsPerBeat) : time;
+
+  async function load(files: FileList | null) {
+    if (!files) return;
+    setError('');
+    try {
+      for (const file of Array.from(files)) {
+        if (/\.spr$/i.test(file.name)) {
+          if (file.size > 16*1024*1024) throw Error('SPR exceeds 16 MiB');
+          const parsed = parseNativeSpr(await file.arrayBuffer());
+          setSpr(parsed); setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]); setTime(0);
+        } else if (/\.png$/i.test(file.name)) {
+          if (file.size > 32*1024*1024) throw Error('Atlas exceeds 32 MiB');
+          const url = URL.createObjectURL(file);
+          try {
+            const image = new Image(); image.src = url; await image.decode();
+            if (image.width > 4096 || image.height > 4096) throw Error('Atlas exceeds 4096 pixels');
+            setAtlas(image);
+          } finally { URL.revokeObjectURL(url); }
+        }
+      }
+    } catch (e) { setError(String(e)); }
+  }
+
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0,0,640,360);
+    if (!spr || !atlas) return;
+    try {
+      const states = sampleNativeSpr(spr, name, sampleTime);
+      const seen = new Set<string>();
+      for (const state of states) {
+        if (!state.key) continue;
+        // Duplicate name links can address the identical channel.
+        const id = state.channel + ':' + spr.channels[state.channel].keys.indexOf(state.key);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const part of state.key.parts) {
+          const [x,y,w,h] = part.rect;
+          if (x === -43 && y === 6 && w === 37 && h === 37) continue;
+          if (x < 0 || y < 0 || w <= 0 || h <= 0 || x+w > atlas.width || y+h > atlas.height)
+            throw Error('Unresolved or out-of-bounds atlas rectangle');
+          const [sx,sy,rotation,tx,ty] = part.transform;
+          ctx.save();
+          ctx.translate(320 + tx * .5, 180 + ty * .5);
+          ctx.rotate(rotation); ctx.scale(sx*.5,sy*.5);
+          ctx.drawImage(atlas,x,y,w,h,-w/2,-h/2,w,h);
+          ctx.restore();
+        }
+      }
+      setError('');
+    } catch (e) { ctx.clearRect(0,0,640,360); setError(String(e)); }
+  }, [spr,atlas,name,sampleTime]);
+
+  return <details className="p-3 text-xs text-slate-300 bg-slate-950">
+    <summary>Original SPR pose inspector</summary>
+    <p className="my-2">Load a local SPR and decoded PNG atlas. Pose centering is provisional.
+      Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
+    <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files); e.target.value='';}} />
+    {spr && <div className="flex flex-wrap gap-2 my-2">
+      <select className="bg-slate-800" value={name} onChange={e=>setName(e.target.value)}>
+        {spr.names.map((n,i)=><option key={i}>{n}</option>)}
+      </select>
+      <button type="button" onClick={()=>setTime(t=>Math.max(0,t-1))}>−1 unit</button>
+      <input aria-label="SPR time" className="bg-slate-800 w-20" type="number" min="0" max="10000000"
+        value={time} onChange={e=>setTime(Number(e.target.value))} />
+      <button type="button" onClick={()=>setTime(t=>Math.min(1e7,t+1))}>+1 unit</button>
+      <label>Units per beat <input className="bg-slate-800 w-20" type="number" min="0.001"
+        value={unitsPerBeat} onChange={e=>setUnitsPerBeat(e.target.value)} /></label>
+      <span>{sampleTime.toFixed(2)} SPR units</span>
+    </div>}
+    {error && <p role="alert">{error}</p>}
+    <canvas ref={canvas} width={640} height={360} className="w-full max-h-80 object-contain" />
+  </details>;
+}

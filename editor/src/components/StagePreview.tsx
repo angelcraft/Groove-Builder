@@ -1,3 +1,4 @@
+import { NativeSprPreview } from './NativeSprPreview.tsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Gamepad2, Music2 } from 'lucide-react';
 import { GAME_META, type GameId, TPB } from '../engine/cues.ts';
@@ -207,6 +208,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
 
   return (
     <div className="flex flex-col bg-[#12161F] border-b border-white/10">
+      <NativeSprPreview timeline={timeline} currentTick={currentTick} />
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10">
         <div className="flex items-center gap-2 text-xs text-slate-300 min-w-0">
           <span
