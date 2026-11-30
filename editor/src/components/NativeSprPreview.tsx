@@ -1,8 +1,8 @@
-import { sprPartMatrix } from '../engine/sprMatrix.ts';
 import { readSprResources, writeSprResources } from '../engine/sprLocalResources.ts';
-import { useEffect, useRef, useState } from 'react';
-import { parseNativeSpr, sampleNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
 import type { Timeline } from '../engine/gtfEngine.ts';
+import { drawSprLayer, sprPoseLayers, sprAnimationBounds, sprFitView, type SprLayer } from '../engine/sprGeometry.ts';
 import { TPB } from '../engine/cues.ts';
 
 export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline; currentTick: number}) {
@@ -12,7 +12,15 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
   const [time, setTime] = useState(0);
   const [unitsPerBeat, setUnitsPerBeat] = useState('');
   const [error, setError] = useState('');
+  const [layers, setLayers] = useState<SprLayer[]>([]);
+  const [solo, setSolo] = useState('');
+  const [outlines, setOutlines] = useState(false);
+  const [alpha, setAlpha] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
+  const animationGeometry = useMemo(() => {
+    try { return {bounds:spr ? sprAnimationBounds(spr,name) : undefined,error:''}; }
+    catch(e) { return {bounds:undefined,error:String(e)}; }
+  }, [spr,name]);
   const cue = timeline.events.filter(e => e.op === 'call' && e.game === 'RING' && e.fn === 0x217960 && e.tick <= currentTick).at(-1);
   const synchronized = unitsPerBeat !== '' && Number(unitsPerBeat) > 0 && cue;
   const sampleTime = synchronized ? (currentTick - cue.tick) / TPB * Number(unitsPerBeat) : time;
@@ -42,7 +50,15 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       if (version !== importVersion.current) return;
       if (persist) await writeSprResources({sprite, atlas: png});
       if (version !== importVersion.current) return;
-      setSpr(parsed); setAtlas(image);
+      const probe = document.createElement('canvas');
+      probe.width=image.width; probe.height=image.height;
+      const pixels=probe.getContext('2d')!;
+      pixels.drawImage(image,0,0);
+      const rgba=pixels.getImageData(0,0,image.width,image.height).data;
+      let clear=0, partial=0;
+      for(let i=3;i<rgba.length;i+=4) { if(rgba[i]===0) clear++; else if(rgba[i]<255) partial++; }
+      setAlpha(`${image.width} x ${image.height}; alpha: ${clear} transparent, ${partial} partial pixels`);
+      setSpr(parsed); setAtlas(image); setSolo('');
       setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]);
       setTime(0);
       setResourceStatus('Local SPR and atlas saved on this device. They reload when the editor opens.');
@@ -66,35 +82,29 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
     ctx.clearRect(0,0,640,360);
     if (!spr || !atlas) return;
     try {
-      const states = sampleNativeSpr(spr, name, sampleTime);
-      const seen = new Set<string>();
-      for (const state of states) {
-        if (!state.key) continue;
-        // Duplicate name links can address the identical channel.
-        const id = state.channel + ':' + spr.channels[state.channel].keys.indexOf(state.key);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        for (const part of state.key.parts) {
-          const [x,y,w,h] = part.rect;
-          if (x === -43 && y === 6 && w === 37 && h === 37) continue;
-          if (x < 0 || y < 0 || w <= 0 || h <= 0 || x+w > atlas.width || y+h > atlas.height)
-            throw Error('Unresolved or out-of-bounds atlas rectangle');
-          const matrix = sprPartMatrix(part.transform);
-          ctx.save();
-          ctx.translate(320, 180);
-          ctx.scale(.5, .5);
-          ctx.transform(matrix[0], matrix[1], matrix[3], matrix[4], matrix[9], matrix[10]);
-          ctx.drawImage(atlas,x,y,w,h,-w/2,-h/2,w,h);
-          ctx.restore();
+      if(animationGeometry.error) throw Error(animationGeometry.error);
+      const pose = sprPoseLayers(spr,name,sampleTime);
+      setLayers(pose);
+      const view = sprFitView(animationGeometry.bounds,640,360);
+      for (const layer of pose) {
+        if(solo && solo !== `${layer.channel}:${layer.drawIndex}`) continue;
+        drawSprLayer(ctx,atlas,layer,view);
+        if(outlines) {
+          ctx.beginPath();
+          layer.vertices.forEach(([x,y],i)=>{
+            if(i===0)ctx.moveTo(view.x+x*view.scale,view.y+y*view.scale);
+            else ctx.lineTo(view.x+x*view.scale,view.y+y*view.scale);
+          });
+          ctx.closePath(); ctx.strokeStyle='#22d3ee';ctx.stroke();
         }
       }
       setError('');
     } catch (e) { ctx.clearRect(0,0,640,360); setError(String(e)); }
-  }, [spr,atlas,name,sampleTime]);
+  }, [spr,atlas,name,sampleTime,solo,outlines,animationGeometry]);
 
   return <details className="p-3 text-xs text-slate-300 bg-slate-950">
     <summary>Original SPR pose inspector</summary>
-    <p className="my-2">Load a local SPR and decoded PNG atlas. Native local TRS and centered pivot verified; world hierarchy and projection pending.
+    <p className="my-2">Original quads and atlas UV; identity parents. Camera fits the whole animation without moving nodes. Live parent transforms and final UV winding remain unverified.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
     <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />
     {resourceStatus && <p role="status" className="my-2">{resourceStatus}</p>}
@@ -105,10 +115,10 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       }).catch(e => setError(String(e)));
     }}>Forget local SPR resources</button>}
     {spr && <div className="flex flex-wrap gap-2 my-2">
-      <select className="bg-slate-800" value={name} onChange={e=>setName(e.target.value)}>
+      <select className="bg-slate-800" value={name} onChange={e=>{setName(e.target.value);setSolo('');}}>
         {spr.names.map((n,i)=><option key={i}>{n}</option>)}
       </select>
-      <button type="button" onClick={()=>setTime(t=>Math.max(0,t-1))}>−1 unit</button>
+      <button type="button" onClick={()=>setTime(t=>Math.max(0,t-1))}>âˆ’1 unit</button>
       <input aria-label="SPR time" className="bg-slate-800 w-20" type="number" min="0" max="10000000"
         value={time} onChange={e=>setTime(Number(e.target.value))} />
       <button type="button" onClick={()=>setTime(t=>Math.min(1e7,t+1))}>+1 unit</button>
@@ -116,7 +126,21 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
         value={unitsPerBeat} onChange={e=>setUnitsPerBeat(e.target.value)} /></label>
       <span>{sampleTime.toFixed(2)} SPR units</span>
     </div>}
+    {spr && <div className="my-2">
+      <p>{alpha}</p>
+      <label><input type="checkbox" checked={outlines} onChange={e=>setOutlines(e.target.checked)} /> Quad outlines</label>
+      <label className="ml-3">Layer <select aria-label="SPR layer" className="bg-slate-800" value={solo} onChange={e=>setSolo(e.target.value)}>
+        <option value="">All layers (file order)</option>
+        {layers.map(l=><option key={`${l.channel}:${l.drawIndex}`} value={`${l.channel}:${l.drawIndex}`}>Channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}</option>)}
+      </select></label>
+      <details><summary>Layer coordinates and UV</summary>
+        <ol>{layers.map(l=><li key={`${l.channel}:${l.drawIndex}`}>
+          Channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}: UV [{l.part.rect.join(', ')}];
+          vertices {l.vertices.map(v=>`(${v[0].toFixed(2)}, ${v[1].toFixed(2)})`).join(' ')}
+        </li>)}</ol>
+      </details>
+    </div>}
     {error && <p role="alert">{error}</p>}
-    <canvas ref={canvas} width={640} height={360} className="w-full max-h-80 object-contain" />
+    <canvas ref={canvas} width={640} height={360} aria-label="Original SPR pose" className="w-full object-contain" style={{backgroundColor:'#475569',backgroundImage:'conic-gradient(#334155 25%, transparent 0 50%, #334155 0 75%, transparent 0)',backgroundSize:'24px 24px'}} />
   </details>;
 }

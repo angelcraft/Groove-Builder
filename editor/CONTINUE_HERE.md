@@ -1,3 +1,7 @@
+# 864e7ba composition diagnostics — 2026-11-30
+
+See docs/SPR_COMPOSITION_864.md. Shared original quad/UV rendering, stable whole-animation camera, per-layer isolation and alpha diagnostics integrated. All 59 public numeric layer vectors across 12 poses match. Native harness 15/15 with existing correct retail image. Local original atlas and body crop alpha intact; six sampled poses do not clip the previous canvas. Complete Jump remains visually incorrect (feet separated; rect 38 occluded by body in current projection). Requested vfunc 0xA8 vertex/UV, depth/blending, live parents and camera trace from Grokki in PR #10 comment 7285906169. Do not patch with dummy translation, Y flip or reversed order. Original resources and screenshots stay outside Git. Windows UI remix create/play/save/reopen/export passed; retain diagnostic inspector while native draw trace is pending.
+
 # f60e5f5 matrix integration
 
 See docs/SPR_MATRICES_F60.md. Native local TRS is shared with the inspector. B*A and world chain are tested. A complete original Jump pose remains unverified pending runtime world matrices, actor selection and projection trace. Local visual check still shows separation. No private image regenerated in Linux. Original resources remain outside the repository.
