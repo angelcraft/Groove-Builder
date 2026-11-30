@@ -428,3 +428,22 @@ el interior del SDK ni el margen por hilo en Switch. Para cerrar el activo se
 necesitan cuerpos SDK y resolución de callbacks de las rutas efectivas, capacidad
 y SP disponible al entrar en cada hilo, y justificación del peor recorrido.
 El main.img privado y el SDK del título no están presentes en este checkout.
+
+### Protocolo de primera lectura y revisión separada del rollback activo
+
+PRIMERA_PRUEBA_ANDROID_ES.md fija el ZIP ya descargado, el hash de manifiesto,
+los controles A/B, las salidas y la retirada. Quedan pendientes inventario
+efectivo --detail, JKSV/respaldo, ruta cargable, endpoint y autorización GE-154.
+
+En el build volátil examinado, build.ninja fija HK_HOOK_TRAMPOLINE_LEVEL=1.
+Hook.h define por tanto N=2 instrucciones para TrampolineStaticBase. installAtOffset
+guarda N palabras pero escribe instrs.size(); uninstall restaura N palabras.
+Cuando la instalación produce un salto de una sola palabra, la restauración
+alcanza también la instrucción adyacente. HookNInstr::uninstall no vuelve a
+comparar el contenido vigente con el publicado antes de restaurarlo. Un cambio
+posterior de otro módulo podría perderse incluso si el sitio principal siguiera
+intacto. HookOneInstr tiene N=1. Evidencia de código del loader fijado, sin
+desinstalación ejecutada. El gate V0 tampoco resuelve esta diferencia de rangos.
+Antes de considerar retirada en caliente del activo habría que acreditar
+propiedad del intervalo exacto, exclusión y publicación en todos los ejecutores.
+La retirada del observador se efectúa con el proceso cerrado y la consola apagada.
