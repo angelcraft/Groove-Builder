@@ -752,7 +752,22 @@ def v0_aba():
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
     st["faults"] = h.call(m.a("groove_v0_fault")); st["breaks"] = len(m.breaks); return st
 # ---------------------------------------------------------------- run
-for kind in ("HT2", "R21L"):
+def unarmed_legacy(kind):
+    # sd_tree supplies the matching legacy FORCE file. A/B-only must ignore it.
+    env = Env(kind, v0=False)
+    stage = env.build()
+    return {"opened": env.m.b2()["active"], "breaks": len(env.m.breaks),
+            "built": bool(stage["stage"]), "teardown": env.destroy(stage)}
+
+ab_only = manifest.get("ab_only", False)
+if ab_only:
+    for kind in ("HT2", "R21L"):
+        r = case("AB-only/native/" + kind, lambda: unarmed_legacy(kind))
+        if "error" not in r:
+            check(r["built"] and not r["opened"] and not r["breaks"] and ok_teardown(r["teardown"]),
+                  r["tag"] + ": unarmed legacy FORCE diverted or teardown failed")
+
+for kind in (() if ab_only else ("HT2", "R21L")):
     r = case(kind + "/finish", lambda: p_finish(kind))
     if "error" not in r:
         check(r["diverted"] and r["b2_after_ctor"]["active"] == 1, r["tag"] + ": ctor hook did not open a B2 session")

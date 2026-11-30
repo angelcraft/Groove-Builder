@@ -1598,6 +1598,9 @@ HkTrampoline r21CtorHook = [](TrampolineStatic(), void* self, void* seq, int b, 
         b2SafeStop("V0 custom constructor/adoption failed",nullptr);
     }
     void* r = orig(self, seq, b, c, d, e, f);
+#ifdef GROOVE_AB_ONLY
+    return r;  // Only an armed V0 session above may replace the native remix.
+#endif
     if (gMultiStage || gB2.active) return r;
     groove::TryLease sourceLease(gInputBusy);
     if (!sourceLease.held) return r;
@@ -2356,7 +2359,9 @@ template <class F> GrooveHookPlan planFn(const hk::hook::Trampoline<F>& t, F to,
 }
 unsigned hookPlan(GrooveHookPlan* o, unsigned cap) {
     GrooveHookPlan p[] = {
+#ifndef GROOVE_AB_ONLY
         planOf(ht2CtorHook, oHt2Ctor), planOf(workerHook, oWorker), planOf(dtorHook, oDtor),
+#endif
         planOf(r21CtorHook, oR21Ctor), planOf(r21WorkerHook, oR21Worker), planOf(r21DtorHook, oR21Dtor),
         planOf(twSeq0, 0x2AB5F0), planOf(twSeq1, 0x2ABA50), planOf(twSeq2, 0x2ABEB0), planOf(twSeq3, 0x2AC310),
         planOf(twSeq4, 0x2AC750), planOf(twHt2, 0x4291A0), planOf(twHt2a, 0x4291D0), planOf(twHt2b, 0x429200),
@@ -2389,7 +2394,10 @@ extern "C" __attribute__((used, retain, visibility("default"))) unsigned groove_
 }
 // Emulation only: what hkMain does after every install succeeded (flags + V0 Backend binding).
 extern "C" __attribute__((used, retain, visibility("default"))) bool groove_emu_activate() {
-    gB2Installed = gActive = gMultiActive = true;
+    gB2Installed = gMultiActive = true;
+#ifndef GROOVE_AB_ONLY
+    gActive = true;
+#endif
     checkCueFns();
     __atomic_store_n(&gV0Live,bindV0(),__ATOMIC_RELEASE);
     return gV0Live;
@@ -2436,6 +2444,7 @@ extern "C" void hkMain() {
     // B2 owner boundary first: no custom stage can be diverted without it (rev3 §3, GE-154 7241433453).
     gB2Installed = installB2(main);
     if (!gB2Installed) return;  // No dependent group can safely start after a failed owner barrier install.
+#ifndef GROOVE_AB_ONLY
     bool h3 = dtorHook.installAtOffset(main, oDtor).succeeded();
     bool h2 = h3 && workerHook.installAtOffset(main, oWorker).succeeded();
     bool h1 = h2 && ht2CtorHook.installAtOffset(main, oHt2Ctor).succeeded();
@@ -2520,6 +2529,7 @@ extern "C" void hkMain() {
              hMsg, hName, hStash, hPro, hLoad);
         logf("sky hook: layoutBake=%d mulColor=%d (atlas[57] multiply, HT3 only)", hBake, hMul);
     }
+#endif
     installMulti(main);
     __atomic_store_n(&gV0Live,installV0(main),__ATOMIC_RELEASE);
    

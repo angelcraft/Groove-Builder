@@ -491,3 +491,30 @@ No revierte un prefijo instalado ni resuelve una excepción durante publicación
 Build ARM64 volátil ELF/NSO verificado; check_v0_arm64 pasó. Pendiente T10
 privado sobre la revisión nueva, pila transitiva y exclusión/publicación.
 Los 66/66 por perfil de Grokki preceden a este cambio. Sin paquete activo.
+
+### Perfil experimental volátil limitado a las ranuras A/B
+
+El propietario confirmó restauración del subsdk4 original y coincidencia de
+ExeFS, IPS y groove/. El arranque final posterior a la restauración no figura
+en esa confirmación. No repetir la lectura OLED.
+
+Desde 1e74549, build_engine.py --ab-only implica diagnóstico volátil.
+Usar --emulation adicional sólo para T10. Ambos perfiles ARM64 compilados.
+El constructor R21 sólo adopta el remix en la ruta V0 armada; la entrada
+ordinaria delega directamente al constructor del juego. No instala los tres
+trampolines legacy HT2 ni los nueve opcionales de títulos, gráficos y mapa.
+Conserva los 17 de B2 (incluidos sus detectores HT2), tres de R21 y 19 de V0.
+Esto reduce los sitios de instalación posibles de 51 a 39; no acredita exclusión
+o publicación segura en ninguno de los 39. No cambiar flags del perfil completo.
+
+Pruebas: check_ab_profile_arm64.py sobre el ELF de emulación comprobó 39 offsets
+únicos contra los tres grupos de firmas. verify_engine_artifacts en ambos
+perfiles. check_b2_install_stop_arm64, check_diag_tag_arm64 y check_v0_arm64
+--installed-registry sobre ELF final. Marco propio de destroyPending: 1600 B.
+No mide subllamadas de Runner ni SDK. T10 privado pendiente por falta de
+main.img fijado; usar B2INT_STACK=1 en el perfil reducido, incluidas dos pruebas
+de no adopción legacy con FORCE y el recorrido V0 Retry/A→B→A. Para cotejar
+1e74549 conservar por separado los resultados del perfil completo. Adjuntar
+picos por hilo con procedencia y callees modelados; no sumarlos como cota.
+La seguridad física sigue dependiendo de exclusión/publicación durante init y
+de la pila total por hilo. No se ha creado un ZIP instalable.
