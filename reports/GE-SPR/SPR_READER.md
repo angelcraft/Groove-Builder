@@ -312,3 +312,12 @@ Abierto:
   vsync).
 - Comparar Jump en una segunda variante oficial cuando el propietario la
   tenga.
+
+## Transform chain, pivots and SceneRing frequency (t183u)
+
+- Matrix: 0x34 bytes, 12 f32 column-major 4x3 (col3 = translation) plus an identity flag at +0x30.
+- `0x4F1470(A=x0, B=x1, out=x8)` returns B·A (A applied first). Checked natively: mul(T(10,0), R(90°)) sends the origin to (0,10).
+- Part TRS `0x4F4950` is T·R·S: `[c·sx, s·sx, 0, −s·sy, c·sy, 0, 0,0,1, tx, ty, 0]`; all-identity inputs fall back to `0x4F1320`. Host `part_matrix()` is cross-checked natively in `test_native_part_matrix_matches_host`.
+- Pivot (`0x4F86A0`): the centre of the atlas rect (half-extents); (tx, ty) places that centre. Inverse: subtract t, rotate −rot, divide by s.
+- World composition (`0x4F6EE0`): mgr+0x2878 root → obj+0x128 → obj+0x130 → local obj+8 (`0x4FE2E0`, dirty/mask) → obj+0x138 → obj+0x88.
+- Frequency: dt is a fixed 1.0 per step. Present `0x511130` → `0xA62910` with interval `1 & ~(flags>>2)` (normally 1 = vsync); the window builder also sets interval 1 (`0xA64F10`). There is no 60/1/60 constant and no accumulator, so it runs one step per presented frame and slows down rather than skipping frames. The virtual-dispatch link from the main loop was not fully traced.

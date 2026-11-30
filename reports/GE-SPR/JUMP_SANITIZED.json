@@ -3746,5 +3746,69 @@
     "legacy_source_nso_sha256": "30d5f1cedf829ac51e4eaaa44bb6c72669c180cb102f6e02bd4a24d47313533f",
     "legacy_note": "flatten of a different NSO with identical rodata/data; .text differs only at 0x429910-0x42B226 and 0xA66BF0-0xA66DD0. SPR code 0x4F2000-0x502000 is byte-identical.",
     "relocations_applied": false
+  },
+  "transform_chain": {
+    "matrix_layout": "0x34 bytes: 12 f32 column-major 4x3 (col0,col1,col2,col3=translation) + identity flag u8 @+0x30",
+    "identity": [
+      "0x4F1320",
+      "0x4F1340"
+    ],
+    "store12": "0x4F1360",
+    "copy": [
+      "0x4F1390",
+      "0x4F1400"
+    ],
+    "multiply": {
+      "fn": "0x4F1470",
+      "args": "A=x0,B=x1,out=x8",
+      "result": "B*A (column vectors; A applied first) - native-verified: mul(T(10,0),R(90)) maps origin->(0,10)",
+      "wrapper": "0x4F4FE0 out=mul(x1,x2)"
+    },
+    "part_trs": {
+      "fn": "0x4F4950",
+      "args": "out,w1 axis,s0 sx,s1 sy,s2 rot(rad),s3 tx,s4 ty",
+      "order": "T*R*S (scale, then rotate, then translate)",
+      "z_axis_matrix": "[c*sx, s*sx, 0, -s*sy, c*sy, 0, 0,0,1, tx, ty, 0]",
+      "identity_fallback": "0x4F1320 (flag=1)",
+      "native_test": "test_native_part_matrix_matches_host"
+    },
+    "builders": {
+      "0x4F4B60": "TRS from pointers",
+      "0x4F50C0": "rotation",
+      "0x4F5240": "translation",
+      "0x4F5030": "scale",
+      "0x4FEBD0": "inverse TRS S^-1*R(-t)*T(-p) (camera/layout)"
+    },
+    "node": {
+      "rebuild": "0x4FE2E0",
+      "layout": "+0 scale vec,+0xC rot,+0x10 translate,+0x18 axis,+0x1C matrix,+0x50 dirty,+0x54 change mask",
+      "propagation": "rebuild when dirty; mask OR-ed up to caller"
+    },
+    "world_compose": {
+      "fn": "0x4F6EE0 (~0x4F7064-0x4F70F4)",
+      "order": [
+        "mgr+0x2878 root (copy)",
+        "obj+0x128 parent (opt)",
+        "obj+0x130 parent (opt)",
+        "obj+8 local node",
+        "obj+0x138 (opt)",
+        "obj+0x88"
+      ]
+    },
+    "draw_quad": "0x4F5440 lerp two atlas rects by t, scale=UV/size ratio, compose, vfuncs 0x90/0x98/0xA0/0xA8; caller 0x4FE80C"
+  },
+  "geometric_pivot": {
+    "fn": "0x4F86A0 point-in-part",
+    "fields": "+4 sx,+8 sy,+0xC rot,+0x10 tx,+0x14 ty; rect via 0x4F2940",
+    "pivot": "centre of atlas rect (half-extents w*0.5,h*0.5); (tx,ty) places the rect centre",
+    "inverse": "p - t, rotate -rot (0x4F50C0), divide by scale"
+  },
+  "scene_frequency": {
+    "dt": "fixed 1.0 per step (0x131F50 fmov s0,#1.0) -> 0x4F6790",
+    "present": "0x511130 (vtable slot 0xD57848) acquires texture/fence (0x511174, 1 s timeout 0x3B9ACA00 @0x51117C), renders, calls present wrapper 0xA62910 @0x511250",
+    "present_interval": "w2 = 1 & ~(flags>>2) @0x511244 -> normally 1 (vsync, 60 Hz), 0 only if flag bit2; wrapper calls nvnWindowSetPresentInterval only on change (0xA6294C) then nvnQueuePresentTexture (slot GOT 0xDA42D0, call 0xA62A28)",
+    "window_builder": "nvnWindowBuilderSetPresentInterval(1) @0xA64F10",
+    "accumulator": "none found: no 60.0/1/60 f32/f64 constants in image; dt is constant",
+    "conclusion": "one scene step (dt=1) per presented vsync frame; slowdown rather than frame skip under load. Static; the vtable link from main loop to both 0x58DC0/0x132300 and 0x511130 was not fully traced (virtual dispatch)."
   }
 }

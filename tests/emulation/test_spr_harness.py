@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from spr_parse import DUMMY_RECT, SprError, SprFile, build_synthetic_jump, play_at, sample_clip  # noqa: E402
+from spr_parse import (  # noqa: E402
+    DUMMY_RECT, SprError, SprFile, apply_matrix, build_synthetic_jump, part_matrix, play_at, sample_clip,
+)
 
 
 class SyntheticSprTests(unittest.TestCase):
@@ -120,6 +122,22 @@ class SyntheticSprTests(unittest.TestCase):
             SprFile(b"\0" * 32)
 
 
+class PartMatrixTests(unittest.TestCase):
+    def test_identity_and_layout(self):
+        m = part_matrix(1.0, 1.0, 0.0, 0.0, 0.0)
+        self.assertEqual(m, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0, 0, 0, 0])
+
+    def test_scale_then_rotate_then_translate(self):
+        import math
+        m = part_matrix(2.0, 3.0, math.pi / 2, 10.0, -5.0)
+        x, y = apply_matrix(m, 1.0, 0.0)   # scaled to (2,0), rotated to (0,2), translated
+        self.assertAlmostEqual(x, 10.0, places=5)
+        self.assertAlmostEqual(y, -3.0, places=5)
+        x, y = apply_matrix(m, 0.0, 1.0)   # (0,3) -> (-3,0) -> (7,-5)
+        self.assertAlmostEqual(x, 7.0, places=5)
+        self.assertAlmostEqual(y, -5.0, places=5)
+
+
 class UnicornSprTests(unittest.TestCase):
     def setUp(self):
         path = os.environ.get("GE_MAIN_IMG")
@@ -137,6 +155,24 @@ class UnicornSprTests(unittest.TestCase):
         self.assertEqual(result["native"]["find_anim"], 0)
         self.assertTrue(result["native"]["accessor_pointers_ok"])
         self.assertTrue(result["native"].get("first_keyframe", {}).get("ok", True))
+
+
+    def test_native_part_matrix_matches_host(self):
+        from spr_harness import Harness
+        h = Harness(self.image)
+        cases = [
+            (1.0, 1.0, 0.0, 0.0, 0.0),
+            (1.0, 1.0, 0.15, 76.40, 42.26),
+            (2.0, 0.5, -0.23, -69.50, 38.31),
+            (1.0, 1.0, 0.0, 22.78, 180.31),
+        ]
+        for c in cases:
+            native, flag = h.part_matrix(*c)
+            host = part_matrix(*c)
+            for a, b in zip(native, host):
+                self.assertAlmostEqual(a, b, places=4, msg=str(c))
+            # identity flag is set only for the exact identity
+            self.assertEqual(flag, 1 if c == (1.0, 1.0, 0.0, 0.0, 0.0) else 0)
 
 
 if __name__ == "__main__":

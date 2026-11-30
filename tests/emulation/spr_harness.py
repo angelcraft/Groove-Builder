@@ -53,6 +53,9 @@ FN_GET_KEYFRAME = 0x4F2B40      # 36-byte keyframe, stride 0x24, ptrs[3]
 FN_GET_REC20 = 0x4F2B70         # 20-byte record, stride 0x14, ptrs[4]
 FN_GET_CHANNEL = 0x4F2BA0       # 112-byte channel, stride 0x70, ptrs[6]
 FN_FIND_ANIM = 0x4F3340         # name table 3, strcmp via PLT 0xA65FB0
+FN_PART_MATRIX = 0x4F4950        # part TRS (axis char in w1, sx, sy, rot, tx, ty in s0..s4)
+SINF_PLT = 0xA65E80
+COSF_PLT = 0xA65E70
 STRCMP_PLT = 0xA65FB0
 
 
@@ -135,6 +138,16 @@ class Harness:
             uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
             self.calls.append(("strcmp", sa, sb, r))
             return
+        if off in (SINF_PLT, COSF_PLT):
+            import math
+            from unicorn.arm64_const import UC_ARM64_REG_S0, UC_ARM64_REG_LR, UC_ARM64_REG_PC
+            raw = uc.reg_read(UC_ARM64_REG_S0) & 0xFFFFFFFF
+            a = struct.unpack("<f", struct.pack("<I", raw))[0]
+            r = math.sin(a) if off == SINF_PLT else math.cos(a)
+            uc.reg_write(UC_ARM64_REG_S0, struct.unpack("<I", struct.pack("<f", r))[0])
+            uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
+            self.calls.append(("sinf" if off == SINF_PLT else "cosf", a, r))
+            return
         if PLT_LO <= off < TEXT_END and off != STRCMP_PLT:
             # Any other PLT entry is unexpected in this harness.
             raise RuntimeError("unexpected PLT call at 0x%X" % off)
@@ -153,6 +166,22 @@ class Harness:
         mu.reg_write(UC_ARM64_REG_LR, RET)
         mu.emu_start(G + off, RET, timeout=timeout)
         return mu.reg_read(UC_ARM64_REG_X0)
+
+    def call_f(self, off: int, x=(), s=(), timeout=2_000_000):
+        """Call with integer args x0.. and float args s0.."""
+        from unicorn import arm64_const as k
+        for i, v in enumerate(s):
+            self.mu.reg_write(getattr(k, "UC_ARM64_REG_S%d" % i),
+                              struct.unpack("<I", struct.pack("<f", v))[0])
+        xs = list(x) + [0] * (4 - len(x))
+        return self.call(off, *xs[:4], timeout=timeout)
+
+    def part_matrix(self, sx, sy, rot, tx, ty):
+        """Run the original 0x4F4950 (axis 'z') and return its 12 floats + flag."""
+        out = self.alloc(0x40, 0xCC)
+        self.call_f(FN_PART_MATRIX, x=(out, ord("z")), s=(sx, sy, rot, tx, ty))
+        raw = self.rd(out, 0x34)
+        return list(struct.unpack("<12f", raw[:48])), raw[0x30]
 
     def load_spr(self, data: bytes) -> int:
         ptr = self.alloc(len(data) + 0x40)

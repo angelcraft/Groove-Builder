@@ -684,3 +684,27 @@ def sample_clip(clip: Dict[str, Any], times: Sequence[float]) -> List[Dict[str, 
             item["parts"].append(ev_pub)
         samples.append(item)
     return samples
+
+
+def part_matrix(sx: float, sy: float, rot: float, tx: float, ty: float) -> List[float]:
+    """Local matrix of one 60-byte sprite part, as built by 0x4F4950 (axis 'z').
+
+    Fields of the part record: +4 sx, +8 sy, +0xC rot (radians), +0x10 tx,
+    +0x14 ty. The atlas rect is centred on the part origin (half extents
+    w/2, h/2), so the pivot is the rect centre. Returns 12 floats in the
+    native layout: four columns of three (x, y, z), i.e.
+    col0 = (c*sx, s*sx, 0), col1 = (-s*sy, c*sy, 0), col2 = (0, 0, 1),
+    col3 = (tx, ty, 0). Equivalent to T(tx, ty) * R(rot) * S(sx, sy) applied
+    to column vectors.
+    """
+    import math
+    if rot == 0.0:
+        c, s = 1.0, 0.0
+    else:
+        c, s = math.cos(rot), math.sin(rot)
+    return [c * sx, s * sx, 0.0, -s * sy, c * sy, 0.0, 0.0, 0.0, 1.0, tx, ty, 0.0]
+
+
+def apply_matrix(m: Sequence[float], x: float, y: float) -> Tuple[float, float]:
+    """Transform a 2D point with a 12-float column-major 4x3 matrix."""
+    return (m[0] * x + m[3] * y + m[9], m[1] * x + m[4] * y + m[10])
