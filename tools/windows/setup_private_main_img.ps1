@@ -1,7 +1,9 @@
 ﻿# setup_private_main_img.ps1
 # GPT Visual / Groove Engine — genera main.img en privado en el portátil Windows.
 #
-# Fijado al harness del PR #10, commit 68d18922d27f8b481fb65e6328c186e997ea89d9.
+# Fijado al harness del PR #10. La imagen esperada es flatten(retail 494c35e7) =
+# 87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722.
+# La comprobacion de hashes es obligatoria; no hay flag para omitirla.
 # No copia main, main.img ni dumps dentro de ningún checkout git.
 # Compatible con Windows PowerShell 5.1 y py -3.
 #
@@ -23,21 +25,22 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$PinnedCommit = "68d18922d27f8b481fb65e6328c186e997ea89d9"
+$PinnedCommit = "68d18922d27f8b481fb65e6328c186e997ea89d9"  # overwritten in the follow-up pin commit
 $RepoRawBase = "https://raw.githubusercontent.com/angelcraft/Groove-Builder/$PinnedCommit"
 
 $RetailMainSha256 = "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e"
 $RetailMainPrefix = "494c35e7"
 $TitleId = "0100D9F01D474000"
 
-$FlatImageSha256 = "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5"
+$FlatImageSha256 = "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722"
 $FlatImageSize = 20971520
+$RetailMainBytes = 10193918
 
 # SHA-256 of the 68d1892 files (lowercase). Re-download if a local copy differs.
 $PinnedFiles = @(
-    @{ Rel = "tools/nso_flatten.py";              Sha256 = "c036fd09572868952c72d306e2a26f0f80dfcfe3201c4ff07e42e23dc940799c" }
+    @{ Rel = "tools/nso_flatten.py";              Sha256 = "c840fc0479776ae2b8362803a3a64e8d82674d63a01d1373532156b70b179204" }
     @{ Rel = "tools/spr_parse.py";                Sha256 = "3956fb7aae6e1fd8af076447c61cbb15ed6887e96d0297d5e8010d126df36579" }
-    @{ Rel = "tests/emulation/spr_harness.py";    Sha256 = "4c835e9596595f8de37ce5b87aadaba4c01d8dbc997965c746e70c345ca7e55d" }
+    @{ Rel = "tests/emulation/spr_harness.py";    Sha256 = "e385a241d56254e0b53d558bae4945602a93c72f8fd20a3f61e336702308c6d4" }
     @{ Rel = "tests/emulation/test_spr_harness.py"; Sha256 = "139a5f96b3ce237a42e0e81ee393042c907a5497fdf3447ce60a8b191892964f" }
 )
 
@@ -208,7 +211,7 @@ function Invoke-Python($Py, [string[]]$PyArgs) {
     }
 }
 
-function Install-HarnessFiles([string]$HarnessRoot) {
+function Install-HarnessFiles([string]$HarnessRoot, [string]$CheckoutPath) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     foreach ($f in $PinnedFiles) {
         $relWin = $f.Rel.Replace("/", "\")
@@ -218,11 +221,24 @@ function Install-HarnessFiles([string]$HarnessRoot) {
             New-Item -ItemType Directory -Path $destDir -Force | Out-Null
         }
         $ok = $false
-        if (Test-Path -LiteralPath $dest) {
+        if (-not [string]::IsNullOrWhiteSpace($CheckoutPath)) {
+            $src = Join-Path $CheckoutPath $relWin
+            if (Test-Path -LiteralPath $src) {
+                $srcSha = Get-Sha256Lower $src
+                if ($srcSha -eq $f.Sha256) {
+                    Copy-Item -LiteralPath $src -Destination $dest -Force
+                    $ok = $true
+                    Write-Host ("  Copia del checkout " + $f.Rel)
+                } else {
+                    Write-Host ("Hash distinto en el checkout para " + $f.Rel + "; no se usa esa copia.")
+                }
+            }
+        }
+        if (-not $ok -and (Test-Path -LiteralPath $dest)) {
             $have = Get-Sha256Lower $dest
             if ($have -eq $f.Sha256) { $ok = $true }
             else {
-                Write-Host ("Hash distinto en copia local de " + $f.Rel + "; se vuelve a descargar.")
+                Write-Host ("Hash distinto en copia previa de " + $f.Rel + "; se vuelve a obtener.")
             }
         }
         if (-not $ok) {
@@ -232,7 +248,7 @@ function Install-HarnessFiles([string]$HarnessRoot) {
         }
         $got = Get-Sha256Lower $dest
         if ($got -ne $f.Sha256) {
-            throw "SHA-256 incorrecto para $($f.Rel): $got (esperado $($f.Sha256))"
+            throw "SHA-256 incorrecto para $($f.Rel): $got (esperado $($f.Sha256)). No hay omision de hashes."
         }
         Write-Host ("  OK " + $f.Rel + "  " + $got)
     }
@@ -310,32 +326,53 @@ if ($found.Sha256 -ne $RetailMainSha256) {
     throw "El main no es el retail esperado."
 }
 
-Install-HarnessFiles $HarnessRoot
+Install-HarnessFiles $HarnessRoot $Checkout
 
 $Py = Get-PythonExe $Python
 Write-Host ("Python: " + ($Py -join " "))
 Write-Host "Instalando lz4 y unicorn (pip)..."
 Invoke-Python $Py @("-m", "pip", "install", "--user", "lz4", "unicorn")
 
+$skipFlatten = $false
 $flatten = Join-Path $HarnessRoot (Join-Path "tools" "nso_flatten.py")
-Write-Host "Generando main.img (fuera de cualquier checkout)..."
+$foundItem = Get-Item -LiteralPath $found.Path
+if ($foundItem.Length -ne $RetailMainBytes) {
+    throw ("Tamano del main retail: {0} (esperado {1})" -f $foundItem.Length, $RetailMainBytes)
+}
 if (Test-Path -LiteralPath $ImagePath) {
-    Remove-Item -LiteralPath $ImagePath -Force
+    $existing = Get-Item -LiteralPath $ImagePath
+    if ($existing.Length -eq $FlatImageSize) {
+        $existSha = Get-Sha256Lower $ImagePath
+        if ($existSha -eq $FlatImageSha256) {
+            Write-Host "main.img ya es valido; no se borra ni se regenera."
+            Write-Host "main.img OK  $FlatImageSize bytes  $existSha"
+            $skipFlatten = $true
+        }
+    }
 }
-Invoke-Python $Py @($flatten, $found.Path, "-o", $ImagePath)
-
-if (-not (Test-Path -LiteralPath $ImagePath)) {
-    throw "nso_flatten.py no escribio $ImagePath"
+if (-not $skipFlatten) {
+    $tmpImage = Join-Path $PrivateDir "main.img.partial"
+    if (Test-Path -LiteralPath $tmpImage) {
+        Remove-Item -LiteralPath $tmpImage -Force
+    }
+    Write-Host "Generando main.img (fuera de cualquier checkout; la copia previa no se borra si el flatten falla)..."
+    Invoke-Python $Py @($flatten, $found.Path, "-o", $tmpImage)
+    if (-not (Test-Path -LiteralPath $tmpImage)) {
+        throw "nso_flatten.py no escribio $tmpImage"
+    }
+    $imgItem = Get-Item -LiteralPath $tmpImage
+    if ($imgItem.Length -ne $FlatImageSize) {
+        Remove-Item -LiteralPath $tmpImage -Force
+        throw "Tamaño de main.img: $($imgItem.Length) (esperado $FlatImageSize)"
+    }
+    $imgSha = Get-Sha256Lower $tmpImage
+    if ($imgSha -ne $FlatImageSha256) {
+        Remove-Item -LiteralPath $tmpImage -Force
+        throw "SHA-256 de main.img: $imgSha (esperado $FlatImageSha256). La comprobacion es obligatoria; no hay flag para omitirla."
+    }
+    Move-Item -LiteralPath $tmpImage -Destination $ImagePath -Force
+    Write-Host "main.img OK  $FlatImageSize bytes  $imgSha"
 }
-$imgItem = Get-Item -LiteralPath $ImagePath
-if ($imgItem.Length -ne $FlatImageSize) {
-    throw "Tamaño de main.img: $($imgItem.Length) (esperado $FlatImageSize)"
-}
-$imgSha = Get-Sha256Lower $ImagePath
-if ($imgSha -ne $FlatImageSha256) {
-    throw "SHA-256 de main.img: $imgSha (esperado $FlatImageSha256). Un main parcheado no sirve."
-}
-Write-Host "main.img OK  $FlatImageSize bytes  $imgSha"
 
 # Persistent user env + this session. setx does not update the current process.
 $env:GE_MAIN_IMG = $ImagePath

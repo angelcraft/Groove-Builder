@@ -32,7 +32,7 @@ from spr_parse import (  # noqa: E402
     sample_clip,
 )
 
-EXPECTED_SHA256 = "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5"
+EXPECTED_SHA256 = "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722"
 EXPECTED_SIZE = 0x1400000
 
 # Same slide as the T10 / GE-152 harnesses.
@@ -42,6 +42,7 @@ HEAP = 0x40000000
 STK = 0x50000000
 FAKE = 0x60000000
 RET = 0x7FFFFFF0
+# RX/RO boundary: official .text is 0xA66BF0 bytes; .rodata still starts at 0xA67000.
 TEXT_END = 0xA67000
 PLT_LO = 0xA65000
 

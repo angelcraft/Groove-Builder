@@ -103,7 +103,19 @@
       "player_adds_caller_dt_directly": true,
       "no_60_or_1_over_60_constant_in_0x4FA750_or_0x4FAE30": true,
       "epsilon_0_1_used_in_0x4FAA00_for_child_clock_sync_only": true,
-      "claim": "Units are those of the caller dt. Integer values (1, 6, 12, 60, 120, \u2026, 641) look like frame counts, but the player never converts to or from 60 Hz."
+      "claim": "Units are those of the caller dt. Integer values (1, 6, 12, 60, 120, …, 641) look like frame counts, but the player never converts to or from 60 Hz.",
+      "scene_step_hardcodes_dt_1_0": true,
+      "scene_step": {
+        "entry_when_stage_state_is_1": "0x132DB0",
+        "called_from": "0x132358",
+        "spr_manager_tick": "0x131F50",
+        "dt_set_by": "fmov s0, #1.0 at 0x131F50",
+        "manager_walker": "0x4F6790 on scene+0xF28",
+        "public_tick_thunk": "0x4FA740",
+        "full_tick": "0x4FA750",
+        "timestamp_delta_0x50AA10_is_not_spr_dt": true,
+        "claim": "Each SceneRing/scene step invocation advances SPR clocks by 1.0 duration units. The player does not convert to 60 Hz. Whether 0x132DB0 runs once per display frame was not measured against vsync."
+      }
     },
     "interp": {
       "official_clip_tick": "hold_step",
@@ -119,12 +131,38 @@
         -1
       ],
       "note": "interp 1 and 2 occur on the dummy-rect channel 70 (shared with Touch), not on the 4-sprite pose. 0x4F8EC0 is a separate quadratic/powf tween, not this enum."
+    },
+    "rec20_pivots": {
+      "layout": [
+        "ref0",
+        "ref1",
+        "count",
+        0,
+        "mode"
+      ],
+      "resolver": "0x4F3DE0",
+      "resolver_reads_ref0": false,
+      "mode_0": "stores *out=ref1 and returns the same object; ref1==-1 means no child index",
+      "mode_1": "ref1 indexes spr+0x78 (u32) and spr+0xd0 (s16 name offsets); strcmp against target names at spr+0xd8; *out is the matching slot",
+      "mode_2": "ref1 indexes baked 0x30-byte objects at obj+0x130; returns *(entry+0x28)+0x1C8 and *out=0",
+      "walkers": [
+        "0x4FBC60",
+        "0x4FBDC0"
+      ],
+      "ref0_when_ref1_negative": "local child/node id looked up on the object list at +0xA8 (0x4FBDC0)",
+      "Jump_channel_70_rec20_146": {
+        "ref0": 20,
+        "ref1": -1,
+        "count": 1,
+        "mode": 0,
+        "meaning": "bind/find local node id 20 (same id as dummy-track group 20); no cross-object ref1"
+      }
     }
   },
   "Jump": {
     "name": "Jump",
     "ordinal": 0,
-    "note": "Two official presentations share the name Jump. Links 52 and 53 are duplicate starts of the visible pose chain 83\u219281\u219282 (loop). Link 18 starts a dummy-rect property track 70\u219269 (loop) that Touch (link 19) also uses. Idle is absent.",
+    "note": "Two official presentations share the name Jump. Links 52 and 53 are duplicate starts of the visible pose chain 83→81→82 (loop). Link 18 starts a dummy-rect property track 70→69 (loop) that Touch (link 19) also uses. Idle is absent.",
     "parts": [
       {
         "link_index": 18,
@@ -3692,5 +3730,21 @@
   "second_official_variant": {
     "available_on_this_box": false,
     "note": "Only type_00/main.spr is present. type_01 has bg.spr only (different background counts). Prior notes: type 0 and type 2 share type_00/main.spr. The harness accepts any legal SPR via --spr."
+  },
+  "image_identity": {
+    "flat_size": 20971520,
+    "flat_sha256": "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722",
+    "source_nso_sha256": "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e",
+    "source_nso_bytes": 10193918,
+    "text_mem_size": "0xa66bf0",
+    "segment_sha256": {
+      "text": "e3747650d8935d7de01237d23efdc44a914b0d7319f552f277fe7ad776aeeb2e",
+      "rodata": "869d787c002c229115fc0951b6bc182528a6588634deb9c15779f9af05cf2e14",
+      "data": "7ce4adb4b026d1ddfbd7becbb80d9274c8df61777598d3a67b4f17aedd5830fd"
+    },
+    "legacy_flat_sha256": "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5",
+    "legacy_source_nso_sha256": "30d5f1cedf829ac51e4eaaa44bb6c72669c180cb102f6e02bd4a24d47313533f",
+    "legacy_note": "flatten of a different NSO with identical rodata/data; .text differs only at 0x429910-0x42B226 and 0xA66BF0-0xA66DD0. SPR code 0x4F2000-0x502000 is byte-identical.",
+    "relocations_applied": false
   }
 }

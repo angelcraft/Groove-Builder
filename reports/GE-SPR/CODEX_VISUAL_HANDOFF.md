@@ -81,19 +81,22 @@ El script, en este orden:
   (también OneDrive\Desktop). Un `main` de HoopDX no sirve.
 - Crea `%USERPROFILE%\GroovePrivate` fuera del git y **nunca** copia
   `main.img` al checkout.
-- Descarga el harness del PR #10 fijado a
-  `68d18922d27f8b481fb65e6328c186e997ea89d9` y verifica cada fichero:
+- Prefiere las copias del checkout (`-Checkout`) si su SHA coincide; si
+  no, descarga el harness del PR #10 fijado al commit ancla del script
+  y verifica cada fichero:
 
   | Fichero | SHA-256 |
   |---------|---------|
-  | `tools/nso_flatten.py` | `c036fd09572868952c72d306e2a26f0f80dfcfe3201c4ff07e42e23dc940799c` |
+  | `tools/nso_flatten.py` | `c840fc0479776ae2b8362803a3a64e8d82674d63a01d1373532156b70b179204` |
   | `tools/spr_parse.py` | `3956fb7aae6e1fd8af076447c61cbb15ed6887e96d0297d5e8010d126df36579` |
-  | `tests/emulation/spr_harness.py` | `4c835e9596595f8de37ce5b87aadaba4c01d8dbc997965c746e70c345ca7e55d` |
+  | `tests/emulation/spr_harness.py` | `e385a241d56254e0b53d558bae4945602a93c72f8fd20a3f61e336702308c6d4` |
   | `tests/emulation/test_spr_harness.py` | `139a5f96b3ce237a42e0e81ee393042c907a5497fdf3447ce60a8b191892964f` |
 
 - Instala `lz4` y `unicorn` con `py -3 -m pip install --user`.
 - Genera `main.img`, de 20 971 520 bytes y SHA-256
-  `6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5`.
+  `87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722`.
+  Si ya existe una imagen con ese hash, no la borra antes de
+  regenerar. No hay flag para omitir la comprobación de hashes.
 - Define `GE_MAIN_IMG` en la sesión y de forma persistente (`setx`).
 - Ejecuta `test_spr_harness.py`.
 - Si se pasa `-Checkout`, añade `main.img` y `GroovePrivate/` a
@@ -103,8 +106,8 @@ Requisitos: Python 3.8+ con el lanzador `py`. Tras `setx`, las terminales
 ya abiertas no ven la variable; esta sesión del script sí. No subáis
 `GroovePrivate\main.img`.
 
-Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
-`72ca6e1167a8edb7a324e602ac011938f2f9eda687ea7c7b3e820b2243a2296c`.
+El SHA-256 del `.ps1` suelto (UTF-8 con BOM, CRLF) se indica al final
+de esta sección tras el commit de ancla.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
 
@@ -123,17 +126,35 @@ El fichero de salida debe medir 20 971 520 bytes (`0x1400000`) y tener
 SHA-256:
 
 ```
-6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5
+87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722
 ```
 
-Si el hash no coincide, el NSO está parcheado o no es esa build. El
-herramienta se niega a escribir un hash distinto (salida 2) salvo que
-quitéis `--expect-sha256`. Deja `/private/main.img` **fuera** del checkout.
+`nso_flatten.py` imprime el SHA del NSO de entrada, flags, y el SHA
+descomprimido de cada segmento (y si coincide con el de la cabecera
+NSO y con el retail). Si el hash de la imagen no coincide, se niega a
+escribir (salida 2). La verificación es obligatoria: pasar
+`--expect-sha256` vacío también falla. Deja `/private/main.img`
+**fuera** del checkout.
 
 Layout que reproduce el flatten: segmentos LZ4 de NSO0 (`flags` bit0–2) en
-sus offsets de memoria (`.text` `0x0`, `.rodata` `0xA67000`, `.data`
-`0xCD9000`), el resto de la imagen a cero, incluido el BSS
-(`0x10A7310`–`0x12A5000`) y el padding hasta `0x1400000`.
+sus offsets de memoria (`.text` `0x0` de tamaño `0xA66BF0`, `.rodata`
+`0xA67000`, `.data` `0xCD9000`), el resto de la imagen a cero, incluido
+el hueco `0xA66BF0`–`0xA67000`, el BSS (`0x10A7310`–`0x12A5000`) y el
+padding hasta `0x1400000`. No se aplican relocalizaciones.
+
+### Discrepancia de SHA-256 comunicada en PR #10
+
+El comentario
+https://github.com/angelcraft/Groove-Builder/pull/10#issuecomment-7281405353
+era correcto: el NSO retail `494c35e7…` (10 193 918 bytes) aplana a
+`87e4650a…` con el mismo tamaño 20 971 520. El pin anterior `6b2f77bf…`
+no era un fallo de LZ4, de padding o de finales de línea del script: era
+el flatten de otro NSO (`30d5f1ce…`, 8 620 384 bytes) que comparte
+build-id y tiene `.rodata`/`.data` idénticos, pero un `.text` de
+`0xA67000` bytes que difiere solo en `0x429910–0x42B226` y en una cueva
+`0xA66BF0–0xA66DD0`. El lector SPR (`0x4F2000–0x502000`) es idéntico, así
+que el harness pasa a exigir la imagen retail. Un `main` de 8 620 384
+bytes no sirve, aunque el build-id empiece por `03FF4A3B`.
 
 ## Cómo ejecutar el harness
 

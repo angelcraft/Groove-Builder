@@ -5,11 +5,16 @@ Investigación dirigida del lector/reproductor SPR del `main` oficial, con
 No se modifica `engine/`, `editor/` ni las ramas de Codex o Gemini. No se
 incluyen ejecutables, dumps, cabeceras SDK ni recursos del juego.
 
-Imagen plana usada en este entorno: 20 971 520 bytes, SHA-256
-`6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5`.
-Esa ruta `/workspace` no es accesible desde el workspace de Codex Visual.
-El comando reproducible para generarla desde la copia legal del propietario
-está en [CODEX_VISUAL_HANDOFF.md](CODEX_VISUAL_HANDOFF.md).
+Imagen plana del harness: 20 971 520 bytes, SHA-256
+`87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722`.
+Es el flatten naive (segmentos LZ4 en sus offsets, BSS y huecos a cero,
+sin relocalizar) del NSO retail `494c35e7…` (10 193 918 bytes). Un hash
+anterior, `6b2f77bf…c5`, era el flatten de un NSO distinto (`30d5f1ce…`,
+8 620 384 bytes) con `.rodata`/`.data` idénticos y un `.text` que solo
+difiere en `0x429910–0x42B226` y en una cueva `0xA66BF0–0xA66DD0`. El
+código del lector SPR (`0x4F2000–0x502000`) es idéntico en ambas
+imágenes. La receta reproducible está en
+[CODEX_VISUAL_HANDOFF.md](CODEX_VISUAL_HANDOFF.md).
 
 ## 1. Cómo se carga un SPR
 
@@ -90,13 +95,38 @@ bytes. `0x4F3FD0` / `0x4F2B40` los tratan como índices de keyframes de 36
 bytes (`header[4]`, `ptrs[3]`, stride `0x24`).
 
 Los word2/word3 **tampoco** son una segunda pista de keyframes. `0x4FBC60`
-los recorre con `0x4F2B70` (stride 20, `ptrs[4]`). Cada registro de 20
-bytes es `{ref0, ref1, count, 0, mode}` y `0x4F3DE0` interpreta `mode`:
-0 = índice directo (`ref1 == -1` → ninguno), 1 = tabla de nombres en
-`spr+0x78`, 2 = objeto horneado de 0x30 bytes. En RING, 251 de 258
+y `0x4FBDC0` los recorren con `0x4F2B70` (stride 20, `ptrs[4]`). Cada
+registro de 20 bytes es `{ref0, ref1, count, 0, mode}`.
+
+`0x4F3DE0` (`resolve(obj, index, out_i32*)`) **no lee `ref0`**. Usa
+`mode` y `ref1`:
+
+- `mode 0`: escribe `*out = ref1` y devuelve el mismo objeto. `ref1 ==
+  -1` significa «sin índice hijo».
+- `mode 1`: `ref1` indexa la tabla de u32 en `spr+0x78` y la de
+  desplazamientos s16 en `spr+0xd0`; localiza un objeto en la tabla
+  runtime `obj+0x20` y, con `strcmp` (PLT `0xA65FB0`), un hueco cuyo
+  nombre en `spr+0xd8` coincide. Ese índice queda en `*out`.
+- `mode 2`: `ref1` indexa objetos horneados de 0x30 bytes en
+  `obj+0x130`; devuelve `*(entry+0x28)+0x1C8` y pone `*out = 0`.
+- Cualquier otro `mode` devuelve nulo y `*out = -1`.
+
+`ref0` lo interpretan los caminantes. En `0x4FBDC0`, `ldp` carga
+`(ref0, ref1)`:
+
+- Si ambos son negativos, se ignora el registro.
+- Si `ref0 >= 0` y `ref1 < 0` (el caso de Jump
+  `rec20[146] = (20, -1, 1, 0, 0)`), busca en la lista de hijos del
+  objeto (`+0xA8`) un nodo cuyo identificador sea **`ref0`**. Ahí `ref0`
+  es un **id local de nodo/grupo**, coherente con el grupo 20 de las
+  keys dummy del canal 70.
+- Si `ref1 >= 0`, va a `0x4F3DE0` (resolución cruzada por `ref1` y
+  `mode`).
+
+`0x4FBC60` solo usa el signo de `ref0`/`ref1` para decidir si resolver,
+y acumula `count` como recuento de instancias. En RING, 251 de 258
 registros tienen `mode = 0`, 5 tienen `mode = 1` y 2 tienen `mode = 2`.
-El `count` es 1 en 253 de 258. El canal 70 de Jump apunta a
-`rec20[146] = (20, -1, 1, 0, 0)`.
+El `count` es 1 en 253 de 258.
 
 El word5 **no** es un índice de esa tabla. En `0x4FAE30`, cuando se
 agotan las duraciones del canal, `word5` es el canal al que saltar:
@@ -154,17 +184,38 @@ Touch, Reset, Pa–Po, FlyStart/End/Pass, Burst, SetupFly, ScreenIn/Out,
 MaskStep/Open, ZoomIn/Out, BgStep, BgTutorial, NightMode, BlackMode,
 SleepMode, CastMask, Remix8, Remix16).
 
-**Unidades de tiempo.** El campo `f32` del keyframe es una **duración**.
-`0x4FAE30` hace `clock += dt`, compara con esa duración, resta el
-exceso y avanza de key. En los 162 canales la suma de duraciones de
-keys coincide con `channel.duration`. Las 281 duraciones de key y las
-162 de canal son enteras (0, 1, 5, 6, 8, 12, …, 60, 120, …, 641). El
-tick `0x4FA750` escala `dt` con los factores del objeto (`+0xD0`,
-`+0xCC`) y se lo pasa tal cual a `0x4FAE30`. No hay constante 60 ni
-`1/60` en esas funciones. `0x4FAA00` usa `0.1f` solo como épsilon para
-sincronizar relojes hijos. Las magnitudes parecen recuentos de
-fotograma, pero el reproductor es agnóstico: la unidad es la de `dt`
-del llamador. **No se afirma un FPS.**
+**Unidades de tiempo y reloj de SceneRing.** El campo `f32` del
+keyframe es una **duración**. `0x4FAE30` hace `clock += dt`, compara con
+esa duración, resta el exceso y avanza de key (hold/step). En los 162
+canales la suma de duraciones de keys coincide con `channel.duration`.
+Las 281 duraciones de key y las 162 de canal son enteras (0, 1, 5, 6,
+8, 12, …, 60, 120, …, 641).
+
+La entrada pública del tick es el thunk `0x4FA740` (`s1 = s0`, `w3 =
+0`, salta a `0x4FA750`). `0x4FA750` puede escalar ese `dt` con los
+factores del objeto (`+0xD0`, `+0xCC`), un objeto opcional en `+0x230`
+y un vfunc en `vtable+0x10`; si no hay factores, deja el `dt` entrante.
+No hay constante 60 ni `1/60` en `0x4FA750` / `0x4FAE30`. `0x4FAA00`
+usa `0.1f` solo como épsilon para sincronizar relojes hijos.
+
+En el paso de escena que usa RING, el `dt` que llega al gestor SPR
+**está fijado a `1.0f`**, no es un delta medido:
+
+- `0x132DB0` (paso de escena; se invoca desde `0x132358` cuando el
+  estado del escenario es 1) llama a `0x131F50`.
+- `0x131F50` hace `fmov s0, #1.0` y llama a `0x4F6790` sobre el gestor
+  embebido en `scene+0xF28`.
+- `0x4F6790` recorre la lista (`+0x30` / `+0x98`) y pasa ese mismo
+  `s0` a `0x4FA740`.
+
+El mismo `0x132DB0` usa `1.0f` en otros vfunc (`0x132E8C`, `0x132F50`).
+La resta de marcas `0x50AA10` que aparece ahí se clampa a 0–100 y se
+entrega a `0x5167A0`; no alimenta el `dt` del SPR. Por tanto, **cada
+invocación del paso de escena avanza el reloj SPR en una unidad de
+duración**. Si ese paso corre una vez por fotograma de pantalla, las
+duraciones enteras del fichero son recuentos de fotograma. El
+reproductor en sí no convierte a 60 Hz; la unidad es la del `dt` del
+llamador, y el llamador de SceneRing elige `1.0`.
 
 **Bucle frente a one-shot.** Lo decide `word5` del canal, no
 `flag_word23`. Los flags `+0x85` / `+0x86` del objeto runtime pueden
@@ -196,6 +247,10 @@ El detalle numérico (sin bytes de recurso) está en
 
 ```
 SceneRing / actor
+  0x132358 (estado 1) → 0x132DB0  paso de escena (dt = 1.0f)
+    → 0x131F50  (s0 = 1.0f)  gestor SPR en scene+0xF28
+      → 0x4F6790  recorre objetos
+        → 0x4FA740 thunk → 0x4FA750 tick
   0x139140  (w2 = id de animación de escena, no el stride 0x70)
     → 0x1309A0 / 0x1392C0  (objeto +0x29D8)
 0x4F7FB0  play por nombre/índice
@@ -236,13 +291,24 @@ Cerrado:
 - El tick oficial no lee `interp`. No se afirma easing para 1 y 2.
 - El reproductor no convierte a 60 Hz; la unidad es la de `dt`.
 
+Cerrado además en esta pasada:
+
+- Identidad del `main.img` del harness: flatten del NSO retail
+  `494c35e7` = `87e4650a…`. El pin anterior `6b2f77bf…` era flatten de
+  `30d5f1ce`.
+- `ref0` / `ref1` / `mode` de la tabla de 20 bytes, verificados en
+  `0x4F3DE0` y `0x4FBDC0` (en Jump, `ref0 = 20` es el id local del
+  grupo/nodo 20; `ref1 = -1` no hay resolución cruzada).
+- El `dt` que el paso de escena de RING entrega a `0x4FA750` es
+  `1.0f` por invocación (`0x131F50`).
+
 Abierto:
 
 - Si algún otro camino (horneado, curva de `value`, objeto `0x4F8EC0`)
   llega a usar el enum `interp` 0/1/2/3.
-- Significado concreto de `ref0` / `ref1` en cada `mode` de la tabla de
-  20 bytes (en Jump, `(20, -1, 1, 0, 0)`).
 - Campos restantes del sprite de 60 bytes (`w6`, `w8`, `w10`…).
-- El `dt` exacto que SceneRing pasa a `0x4FA750` (¿1.0 por fotograma?).
+- Si el paso `0x132DB0` corre exactamente una vez por fotograma de
+  pantalla (las duraciones enteras lo sugieren, pero no se ha medido el
+  vsync).
 - Comparar Jump en una segunda variante oficial cuando el propietario la
   tenga.
