@@ -542,3 +542,12 @@ con los marcos SDK reales, y la prueba física (no autorizada; copia JKSV previa
   El SP propio en cualquier llamada externa es ≤ 3,9 KB. El hilo principal tiene 1 MiB y los hilos del juego 64 KiB.
   Resumen saneado en reports/AUDIT/PR9_afdbdd4_STACK.json.
 - Faltan los marcos SDK: el módulo `sdk` no está disponible. Persistir el fallo B2 no es trivial; la propuesta está en el informe.
+
+### Tercera pasada Grok (2026-11-30): SDK
+
+- SDK privado validado: nnSdk 21.4.0, 252/252 importaciones y 18/18 símbolos. No se commitea.
+- Fondo de hilo: 176 B. SDK `nn::fs`: 4,9 / 10,6 / 15,0 KB según la heurística virtual.
+- Callbacks en 64 KiB: ≤ 15,3 KB. Hooks: 22,7 KB + D nativo sin medir (cabe D ≤ 41,8 KiB en 64 KiB).
+- Formateador entero: no se implementa. Detalle en reports/AUDIT/PR9_afdbdd4_SDK_STACK.json y
+  tools/sdk_stack_bound_arm64.py.
+- Pendiente: D por sitio y el hilo de cada hook (prueba física no autorizada; copia JKSV previa).
