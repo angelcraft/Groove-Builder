@@ -107,7 +107,7 @@ ya abiertas no ven la variable; esta sesión del script sí. No subáis
 `GroovePrivate\main.img`.
 
 Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
-`f577ff138552e57fa124ea637632cc596edb7d06e0d732c6aff939b5869e0668`.
+`c290c4aff31faed157a75edb08b3666a6a750e3a5210d46cc4806111dc8f5421`.
 El commit ancla del script (descarga raw de respaldo) es `51b7131c4da111ce62ed92fbca875c3e0fc93c22`.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
