@@ -82,15 +82,15 @@ El script, en este orden:
 - Crea `%USERPROFILE%\GroovePrivate` fuera del git y **nunca** copia
   `main.img` al checkout.
 - Prefiere las copias del checkout (`-Checkout`) si su SHA coincide; si
-  no, descarga el harness del PR #10 fijado a `0625f8f6cc2bd916412674f29e45c81f4010f81d`
+  no, descarga el harness del PR #10 fijado a `e027068d40b1dc2dfe1cb0d163d6e99a65d2d190`
   y verifica cada fichero:
 
   | Fichero | SHA-256 |
   |---------|---------|
   | `tools/nso_flatten.py` | `c840fc0479776ae2b8362803a3a64e8d82674d63a01d1373532156b70b179204` |
-  | `tools/spr_parse.py` | `004b45da697aa2a2403ccada5d370b2984bedb04d5da66a73160f45a141067d1` |
-  | `tests/emulation/spr_harness.py` | `d2b40a42b0943f63afd8cac7f187e92c9b0058cbcb6e4ab6c5197d73e0d3bdf0` |
-  | `tests/emulation/test_spr_harness.py` | `1d75f7aa820c9c6a0fef1ff109f85631a2537c1e221c8f222b9afb2542ef53c8` |
+  | `tools/spr_parse.py` | `9afdbad93a4aadbc8d8c00cbfd518f134e8cd7287662c1457b2d797b075bcc2d` |
+  | `tests/emulation/spr_harness.py` | `e7e702dd7db358f9174adb3e4dbe6d9e9e4a84b8b5dc9e7ce3f3f7fb2eb1748a` |
+  | `tests/emulation/test_spr_harness.py` | `63d03de754e2ecb86f4db5b9af20f36b4bdd09ab7d242c0df508954851c1bbff` |
 
 - Instala `lz4` y `unicorn` con `py -3 -m pip install --user`.
 - Genera `main.img`, de 20 971 520 bytes y SHA-256
@@ -107,8 +107,8 @@ ya abiertas no ven la variable; esta sesión del script sí. No subáis
 `GroovePrivate\main.img`.
 
 Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
-`9def9330e759ac4752c47e3c14eab6fd0ea72797754d00225a03ec0546083467`.
-El commit ancla del script (descarga raw de respaldo) es `0625f8f6cc2bd916412674f29e45c81f4010f81d`.
+`c2639803b1e94941879725146b2d4df2686defdfd3d49b1c932f2f6e9eecfdcc`.
+El commit ancla del script (descarga raw de respaldo) es `e027068d40b1dc2dfe1cb0d163d6e99a65d2d190`.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
 
@@ -210,9 +210,10 @@ investigación no había una segunda muestra oficial.
 | `tools/nso_flatten.py` | NSO0 → imagen plana + verificación del hash |
 | `tools/spr_parse.py` | Parser de anfitrión, fixture sintético, volcado saneado |
 | `tests/emulation/spr_harness.py` | Unicorn + funciones originales |
-| `tests/emulation/test_spr_harness.py` | 8 casos sintéticos sin assets (incluye one-shot vs bucle); 1 más si hay imagen |
+| `tests/emulation/test_spr_harness.py` | 20 casos: 15 de anfitrión sin assets; 5 Unicorn si hay imagen (slot order, 0x4F5320 stubs) |
 | `reports/GE-SPR/SPR_READER.md` | Estructura, direcciones, Jump, duraciones, cadenas, interp |
 | `reports/GE-SPR/JUMP_SANITIZED.json` | Conteos, nombres, tiempos y transformadas de Jump (sin bytes de recurso) |
+| `reports/GE-SPR/RENDER_SANITIZED.json` | Pipeline de dibujo, orden 0x4F6EE0, cámara vs color, submit last-to-first (sin assets) |
 
 El reproductor del editor puede usar el grafo de `SPR_READER.md` y el JSON
 saneado como oráculo estructural. No traten la navegación de recortes del
