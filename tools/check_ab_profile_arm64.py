@@ -67,8 +67,9 @@ class RealBoot(Module):
         entries = {self.symbols[n] for n in self.entry_names}
         for pc in entries:
             u.hook_add(UC_HOOK_CODE, self.install, begin=pc, end=pc)
-        lk = self.symbols['_ZN2hk2ro12lookupSymbolEPKc']
-        u.hook_add(UC_HOOK_CODE, self.lookup, begin=lk, end=lk)
+        lk = self.symbols.get('_ZN2hk2ro12lookupSymbolEPKc')  # absent from the RAM-only inert probe (never linked)
+        if lk is not None:
+            u.hook_add(UC_HOOK_CODE, self.lookup, begin=lk, end=lk)
         u.hook_add(UC_HOOK_MEM_WRITE, lambda uc, k, a, n, v, d: self.game_writes.append(a), begin=NEAR, end=NEAR+0x1ffffff)
 
     def ret(self, value):

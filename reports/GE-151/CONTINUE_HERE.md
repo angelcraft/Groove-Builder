@@ -569,3 +569,14 @@ presente, cero problemas; retirada root_removed=true, kept=[], sin cleanup
 pendiente. PowerShell y hardware no ejecutados. Handoff RAM-only solicitado
 a Grokki en #9/7281315382; esperar SHA y verificador corregidos antes de
 integrar. No usar el perfil con pintado/volcado de d01ec0c.
+
+### Quinta pasada Grok (2026-11-30): sonda RAM-only (GE-154 7281227806)
+
+- La sonda ya no escribe en la SD ni pinta la pila ni usa `svcQueryMemory`: bloque `groove_probe` GRVPRB02 (2736 B,
+  `.data`) leído por sys-botbase con `tools/read_probe_result.py` (RTLD fijado + RX verificado, sólo peeks).
+- Decodificador por clase de pila con minFree y umbral N + 8192; no visitados/inválidos = INCONCLUSIVE;
+  PASS-MEASURED no es GO automático. Tests: `tools/test_decode_stack_probe.py`, `tools/check_probe_reader.py`,
+  `tools/test_phase2_script.py` (pwsh, SD simulada).
+- Script Windows con Install/Collect/Restore/Status; NSO de la sonda `14f6d8f9…` fijado en el script.
+- Motor A/B intacto (`a965d565…` idéntico); T10 31/31, 69/69, 69/69.
+- Pendiente: revisión de GE-154 y autorización expresa del propietario. Sin autorización física.

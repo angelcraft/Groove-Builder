@@ -29,6 +29,10 @@ def verify(root):
             if 'groove_observation' not in syms or any(
                 n.startswith(('groove_b2_', 'groove_v0_')) or 'mapRwEv' in n or 'installAtOffset' in n
                 for n in syms):raise ValueError('Observe-only isolation failed')
+        elif manifest.get('inert_probe'):
+            if 'groove_probe' not in syms or any(
+                n.startswith(('groove_b2_', 'groove_v0_', 'groove_observation')) or 'lookupSymbol' in n or 'nn2fs' in n
+                for n in syms):raise ValueError('Inert-probe isolation failed')
         else:
             entry=syms['groove_b2_destroy_entry']
             rx=segments[0]
