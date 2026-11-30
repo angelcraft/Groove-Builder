@@ -455,3 +455,12 @@ esta SD. Procedimiento condicional, pendiente de autorización. Nuevo cruce
 offline observe_recorder_overlap.py: seis firmas nominales del Recorder más
 las coincidencias del inventario privado. Estado 3 válido prueba que hkMain
 terminó su recorrido; se conserva la discrepancia. No se hizo prueba física.
+
+## GE-152 t176u: veredicto de inventario observe-only
+
+Ver OBSERVE_ONLY_INVENTORY_VERDICT.md.
+- SD real: main retail 494c35e7, Recorder 4529038f (58/58 cabeceras con la configuración completa de a190d14; binario no reproducido), v0.5 db172f3c en subsdk4, npdm f9e0f494, sin HoopDX.
+- IPS legada 2aff392f: solo datos kGrid w1c9, sin solapes; mantenerla para observe-only.
+- Destino propuesto: sustitución temporal de subsdk4 con copia de seguridad y hash.
+- Observador esperado: status 4, o 3/6/0x514d70 si el Recorder se inicializa antes (check_observe_recorder.py).
+- Sin autorización de instalación ni pruebas físicas.

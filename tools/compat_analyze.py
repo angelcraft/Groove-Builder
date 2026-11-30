@@ -212,6 +212,33 @@ def recorder_headers(root: Path):
         out.append(e)
     return out
 
+RECLASS = {"ALTA": "BAJA", "MEDIA": "INFO"}
+RECORDER_REVIEW = "revisión de fuente Orochi Recorder a190d14 (reports/GE-151/OROCHI_RECORDER_REVIEW.md): registra y llama al original con los mismos argumentos, sin bloquear; identidad binaria NO reproducida"
+
+def recorder_confirmed(rep):
+    h = rep.get("recorder_headers") or []
+    return bool(h) and all(x.get("matches_a190d14_full_install") for x in h)
+
+def reclassify_by_source(rep):
+    """Hooked-engine-call findings of a Recorder module whose own headers prove the a190d14 full install: ALTA->BAJA, MEDIA->INFO (basis recorded)."""
+    if not recorder_confirmed(rep): return
+    rec = {f"exefs/{s}" for s, m in rep["modules"].items() if m.get("recorder")} | {s for s, m in rep["modules"].items() if m.get("recorder")}
+    for c in rep["conflicts"]:
+        if c.get("kind") == "hooked_engine_call" and c["source"] in rec and c["severity"] in RECLASS:
+            c["reclassified_from"] = c["severity"]; c["severity"] = RECLASS[c["severity"]]; c["basis"] = RECORDER_REVIEW
+    order = {"ALTA": 0, "MEDIA": 1, "BAJA": 2, "INFO": 3}
+    rep["conflicts"].sort(key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
+    rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
+
+LEGACY_IPS_CELLS = [[hex(0xAE0B00 + 8 * r), 8] for r in range(5)]   # GrooveHT3 v0.3.9..v0.5 IPS: kGrid world1 col9 rows 0-4
+
+def patch_crosscheck(item, recs, conflicts, info):
+    """Shared by analyze() and reanalyze(): engine-site cross-check of one build-matching patch + legacy IPS identification."""
+    site_conflicts(item["path"], [(o, o + s, "parche estático en código") for o, s in recs if o < MAIN_TEXT_END], "alta", conflicts)
+    site_conflicts(item["path"], [(o, o + s, "parche estático en datos") for o, s in recs if o >= MAIN_TEXT_END], "alta", conflicts, how="data")
+    if [[hex(o), s] for o, s in recs] == LEGACY_IPS_CELLS:
+        info.append({"topic": "IPS legada GrooveHT3", "detail": f"{item['path']}: 5 registros de 8 B solo en datos (kGrid world1 col9 filas 0-4, 0xAE0B00-0xAE0B28); ningún registro en .text ni en firmas/hooks del motor"})
+
 def npdm_info(sha: str):
     k = KNOWN_NPDMS.get(sha)
     return {"topic": "main.npdm", "detail": (k or "main.npdm desconocido (no es el original ni los de Orochi conocidos)") + f" ({sha[:8]}); "
@@ -899,8 +926,7 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
         item["records"] = len(recs); item["ranges"] = [[hex(o), s] for o, s in recs[:500]]
         rep["patches"].append(item)
         if item["build_id_matches"]:
-            site_conflicts(e["path"], [(o, o + s, "parche estático en código") for o, s in recs if o < MAIN_TEXT_END], "alta", rep["conflicts"])
-            site_conflicts(e["path"], [(o, o + s, "parche estático en datos") for o, s in recs if o >= MAIN_TEXT_END], "alta", rep["conflicts"], how="data")
+            patch_crosscheck(item, recs, rep["conflicts"], rep["info"])
         else:
             rep["info"].append({"topic": "parches", "detail": e["path"] + ": no apunta al build 03FF4A3B exacto (no se aplica a este juego)"})
     # dedupe
@@ -918,6 +944,7 @@ def analyze(root: Path, reference_main: Path | None = None, detail: bool = False
         rep["info"].append({"topic": "Orochi Recorder (cabeceras)", "detail": f"{len(rep['recorder_headers'])} sesiones con cabecera; última: "
                             + ", ".join(f"{k}={last[k]}" for k in RECORDER_EXPECTED_A190D14 if k in last)
                             + (" (instalación completa de a190d14)" if last["matches_a190d14_full_install"] else " (NO coincide con la instalación completa de a190d14)")})
+    reclassify_by_source(rep)
     rep["missing_inventory"] = missing_inventory(rep)
     return rep
 
@@ -933,7 +960,10 @@ def missing_inventory(rep):
         elif slot != "main" and not m.get("groove_engine") and not m.get("hook_sites_high") and not m.get("sail_symbol_lookups"):
             miss.append({"item": f"{slot} ({m.get('module_name')}): sin instalador de hooks reconocido", "how": "repetir con --detail; si sigue vacío, sus hooks requieren revisión manual"})
         o = m.get("orochi")
-        if o and not o["exact"]:
+        if o and not o["exact"] and m.get("recorder") and recorder_confirmed(rep):
+            miss.append({"item": f"{slot}: Orochi Recorder; sus cabeceras coinciden con la instalación completa de a190d14 (configuración), pero el binario no se ha reproducido",
+                         "how": "build fijado (CI/docker) de a190d14 y comparar el hash del NSO; o el commit en la cabecera de sesión"})
+        elif o and not o["exact"]:
             miss.append({"item": f"{slot}: Orochi no coincide con ninguna versión pública (más cercana {o['closest_public_commit']})",
                          "how": "indicar origen (fork/release/commit) y adjuntar la primera línea de sdmc:/Orochi/log.txt; repetir con --detail"})
     if "atmosphere/exefs_patches" not in rep["files"]: miss.append({"item": "atmosphere/exefs_patches no copiado", "how": "copiar la carpeta completa (aunque esté vacía, indicarlo)"})
@@ -1016,6 +1046,9 @@ def reanalyze(old: dict):
             if mt == OUR_MOUNT:
                 rep["conflicts"].append({"severity": "ALTA", "source": label, "what": f"usa el mismo nombre de montaje '{OUR_MOUNT}:' que el motor",
                                          "range": None, "engine_site": "-", "engine_off": "-", "category": "SD", "kind": "mount", "confidence": "alta"})
+    for item in rep["patches"]:
+        if item.get("build_id_matches") and item.get("ranges"):
+            patch_crosscheck(item, [(int(o, 16), n) for o, n in item["ranges"]], rep["conflicts"], rep["info"])
     order = {"ALTA": 0, "MEDIA": 1, "BAJA": 2, "INFO": 3}
     seen, uniq = set(), []
     for c in rep["conflicts"]:
@@ -1024,6 +1057,8 @@ def reanalyze(old: dict):
     rep["conflicts"] = sorted(uniq, key=lambda c: (order[c["severity"]], c["source"], c["engine_off"]))
     rep["summary"] = {k: sum(1 for c in rep["conflicts"] if c["severity"] == k) for k in order}
     rep["engine_sites_checked"] = len(ENGINE_SITES)
+    rep["recorder_headers"] = old.get("recorder_headers", [])
+    reclassify_by_source(rep)
     rep["missing_inventory"] = missing_inventory(rep)
     rep["missing_inventory"].insert(0, {"item": f"informe generado con {old['tool']}: sin hooks por símbolo Sail ni hashes por segmento",
                                         "how": "repetir con la versión actual y --detail"})

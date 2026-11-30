@@ -225,6 +225,31 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("Remix 20", info)                                        # no dd58f3f semantics for a derivative
         self.assertIn("main.npdm desconocido", info)
         self.assertNotIn("subsdk1", [k for k in rep["modules"] if k == "NOTE.txt"])
+    def test_reanalyze_reclassify_and_legacy_ips(self):
+        # v2-shaped report: Recorder with matching headers + the legacy GrooveHT3 IPS (data-only cells)
+        full = dict(ca.RECORDER_EXPECTED_A190D14, matches_a190d14_full_install=True)
+        base = {"tool": "groove compat_analyze/2", "exefs_slots": ["main", "subsdk1"], "presumed_init_order": ["subsdk1"], "files": {},
+                "patches": [{"path": "atmosphere/exefs_patches/GrooveHT3/" + ca.BUILD_ID + ".ips", "sha256": "a" * 64, "build_id_matches": True,
+                             "records": 5, "ranges": ca.LEGACY_IPS_CELLS}],
+                "modules": {"subsdk1": {"slot": "subsdk1", "sha256": "1" * 64, "bytes": 1, "format": "NSO0", "module_name": None,
+                                        "hook_sites_high": ["0x50cba0", "0x514d70", "0x4d9dc0", "0x139140"], "hook_sites_medium": [],
+                                        "mount_names": ["grooverec"], "sd_paths": ["grooverec:/Orochi/groove-recorder-%llu.v2"],
+                                        "orochi": {"closest_public_commit": "84bfcec"}}}}
+        out = {}
+        for tag, hdr in (("ok", [full, full]), ("bad", [full, dict(full, gameplay=40, matches_a190d14_full_install=False)]), ("none", [])):
+            with tempfile.TemporaryDirectory() as t:
+                src = Path(t) / "old.json"; src.write_text(json.dumps(dict(base, recorder_headers=hdr)))
+                self.assertEqual(ca.main(["--reanalyze", str(src), "--out", str(Path(t) / "o")]), 0)
+                out[tag] = json.loads((Path(t) / "o/compat_report.json").read_text())
+        sev = lambda r: {c["engine_off"]: c["severity"] for c in r["conflicts"] if c["kind"] == "hooked_engine_call"}
+        self.assertEqual((sev(out["ok"])["0x514d70"], sev(out["ok"])["0x139140"]), ("BAJA", "INFO"))
+        self.assertTrue(all(c.get("basis") for c in out["ok"]["conflicts"] if c["kind"] == "hooked_engine_call"))
+        for tag in ("bad", "none"): self.assertEqual(sev(out[tag])["0x514d70"], "ALTA")
+        ips = [c for c in out["ok"]["conflicts"] if c["source"].endswith(".ips")]
+        self.assertEqual([c["severity"] for c in ips], ["MEDIA"]); self.assertNotIn("reclassified_from", ips[0])
+        self.assertIn("IPS legada GrooveHT3", json.dumps(out["ok"]["info"], ensure_ascii=False))
+        self.assertIn("binario no se ha reproducido", json.dumps(out["ok"]["missing_inventory"], ensure_ascii=False))
+        self.assertIn("ninguna versión pública", json.dumps(out["bad"]["missing_inventory"], ensure_ascii=False))
     def test_recorder_headers(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t); (root / "Orochi").mkdir()
