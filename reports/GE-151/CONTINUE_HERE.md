@@ -589,3 +589,11 @@ integrar. No usar el perfil con pintado/volcado de d01ec0c.
   comprobados antes de Restore. Mock-SD 24/24.
 - Kit privado `GE154-phase2-ram-probe-14f6d8f9-rx.zip` `0811fda6…f678` (NSO de la sonda sin cambios `14f6d8f9…`).
 - Motor A/B intacto (`a965d565…`); T10 31/31, 69/69, 69/69. Sin autorización física.
+
+### Séptima pasada Grok (2026-11-30): fase 2 física hecha (GE-154 7286492090)
+
+- 24 PASS, 0 STOP, 0 inválidas; INCONCLUSIVE sólo por 15 no visitados. `reports/AUDIT/PHASE2_RESULTS_PHASE3_PLAN.md`
+  + `tools/phase2_reachability.py` (PASS): 13 tripwires inalcanzables en A/B o +0 B; campaignA/B requeridos pero
+  acotados por launch/confirm. Sin nueva medición física.
+- Fase 3 pendiente de: aceptación GE-154, autorización del propietario, cierre Status/arranque de fase 2 y
+  procedimiento revisado del módulo A/B (pin `032d94c6…`; GE-155 gestiona `groove-diag`). Sin kit de fase 3.
