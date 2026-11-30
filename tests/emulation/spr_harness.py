@@ -252,7 +252,7 @@ def run_on_bytes(image: bytes, spr_data: bytes, anim: str, times) -> dict:
         "native": {"relocate": relocate, **native},
         "notes": [
             "No texture or image bytes are included.",
-            "interp 1 and 2 are dumped as recorded; easing is not claimed.",
+            "official tick is hold/step on key duration; interp is stored only.",
             "Rectangle (-43, 6, 37, 37) is the dummy sentinel, not an atlas crop.",
         ],
     }

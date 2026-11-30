@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from spr_parse import DUMMY_RECT, SprError, SprFile, build_synthetic_jump, sample_clip  # noqa: E402
+from spr_parse import DUMMY_RECT, SprError, SprFile, build_synthetic_jump, play_at, sample_clip  # noqa: E402
 
 
 class SyntheticSprTests(unittest.TestCase):
@@ -28,8 +28,9 @@ class SyntheticSprTests(unittest.TestCase):
         self.assertEqual(s["counts"]["rects"], 2)
         self.assertEqual(s["counts"]["sprites_60"], 2)
         self.assertEqual(s["counts"]["groups_8"], 2)
-        self.assertEqual(s["counts"]["keyframes_36"], 3)
+        self.assertEqual(s["counts"]["keyframes_36"], 2)
         self.assertEqual(s["counts"]["channels_112"], 1)
+        self.assertEqual(s["counts"]["rec20"], 1)
         self.assertEqual(s["counts"]["anim_names"], 1)
         self.assertGreaterEqual(len(self.data), 0x110)
 
@@ -57,12 +58,19 @@ class SyntheticSprTests(unittest.TestCase):
         self.assertEqual(len(clip["parts"]), 1)
         ch = clip["parts"][0]["channel"]
         self.assertEqual(ch["duration"], 12.0)
+        self.assertEqual(ch["next_channel"], 0)
+        self.assertEqual(ch["chain_policy"], "loop")
+        self.assertEqual(ch["rec20_start"], 0)
+        self.assertEqual(ch["rec20_count"], 1)
+        self.assertNotIn("kf1_start", ch)
         tr = clip["parts"][0]["tracks"][0]
-        self.assertEqual(tr["count"], 3)
-        self.assertEqual(tr["keys"][0]["time"], 0.0)
-        self.assertEqual(tr["keys"][1]["time"], 6.0)
-        self.assertEqual(tr["keys"][2]["time"], 12.0)
-        self.assertTrue(tr["times_monotonic"])
+        self.assertEqual(tr["count"], 2)
+        self.assertTrue(tr["field_is_duration"])
+        self.assertEqual(tr["duration_sum"], 12.0)
+        self.assertEqual(tr["keys"][0]["duration"], 6.0)
+        self.assertEqual(tr["keys"][0]["start_time"], 0.0)
+        self.assertEqual(tr["keys"][1]["duration"], 6.0)
+        self.assertEqual(tr["keys"][1]["start_time"], 6.0)
         visible = tr["keys"][1]["sprites"][0]
         self.assertEqual(visible["x"], -12.5)
         self.assertFalse(visible["rect_is_dummy_sentinel"])
@@ -74,12 +82,38 @@ class SyntheticSprTests(unittest.TestCase):
     def test_samples_do_not_invent_easing(self):
         clip = self.spr.sanitize_clip("Jump")
         samples = sample_clip(clip, [0.0, 6.0, 9.0, 12.0])
-        self.assertEqual(samples[0]["parts"][0]["tracks"][0]["key"]["time"], 0.0)
-        # t=9 sits between 6 (interp 1, unverified) and 12; the last key
-        # with time <= t is used and the unverified interp is labelled.
-        mid = samples[2]["parts"][0]["tracks"][0]
-        self.assertEqual(mid["key"]["time"], 6.0)
-        self.assertEqual(mid["interp_unverified"], 1)
+        # t=0 is inside the first key (dummy, duration 6).
+        s0 = samples[0]["parts"][0]
+        self.assertEqual(s0["group_index"], 0)
+        self.assertEqual(s0["playback"], "hold_step")
+        self.assertFalse(s0["looped"])
+        # t=6 and t=9 are inside the second key. interp 1 is stored but the
+        # official tick does not ease; the visible sprite is used as-is.
+        mid = samples[2]["parts"][0]
+        self.assertEqual(mid["group_index"], 1)
+        self.assertEqual(mid["interp_stored"], 1)
+        self.assertEqual(mid["playback"], "hold_step")
+        self.assertEqual(mid["key"]["sprites"][0]["x"], -12.5)
+        # t=12 consumes both keys and loops back to the first.
+        end = samples[3]["parts"][0]
+        self.assertEqual(end["group_index"], 0)
+        self.assertTrue(end["looped"])
+
+    def test_oneshot_stops_after_duration(self):
+        # Flip next_channel to -1 on a copy of the synthetic fixture by
+        # rebuilding isn't needed: mutate via parser fields through play_at.
+        clip = self.spr.sanitize_clip("Jump")
+        ch = clip["parts"][0]["channels"][0]
+        ch = dict(ch)
+        ch["next_channel"] = -1
+        ch["chain_policy"] = "one_shot"
+        ev = play_at([ch], 0, 12.0)
+        self.assertTrue(ev["stopped"])
+        self.assertTrue(ev.get("ended"))
+        self.assertFalse(ev["looped"])
+        ev_in = play_at([ch], 0, 11.0)
+        self.assertFalse(ev_in["stopped"])
+        self.assertEqual(ev_in["group_index"], 1)
 
     def test_truncated_header(self):
         with self.assertRaises(SprError):

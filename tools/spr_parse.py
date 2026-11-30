@@ -31,9 +31,13 @@ ANIM_COUNT_OFF = 0x2C
 ANIM_DIR_PTR = 21
 ANIM_POOL_PTR = 22
 
-# interp field of a 36-byte keyframe. -1 is a hold/step in every RING sample
-# inspected; 1 and 2 occur but their exact easing is not claimed here.
+# key+8 enum. The official clip tick (0x4FAE30 / 0x4FB2C0) never loads this
+# field: it is strictly hold/step on key *duration*. -1 is the common hold
+# value on pose tracks. 0, 1, 2 and 3 occur in the file but are not applied
+# by that player. A different runtime tween at 0x4F8EC0 uses quadratic vs
+# powf and is not this enum.
 INTERP_HOLD = -1
+INTERP_STORED = (-1, 0, 1, 2, 3)
 
 
 def _u32(data: bytes, off: int) -> int:
@@ -153,6 +157,10 @@ class SprFile:
             rec = {
                 "index": i,
                 "group_index": ints[0],
+                "duration": flts[1],
+                # "time" kept as an alias of the raw f32; it is a duration, not
+                # an absolute timestamp (0x4FAE30: local_clock += dt; compare
+                # against this field; on overflow subtract and advance).
                 "time": flts[1],
                 "interp": ints[2],
                 "w3": ints[3],
@@ -164,7 +172,7 @@ class SprFile:
             }
             if not (0 <= ints[0] < ng):
                 rec["group_out_of_range"] = True
-            rec["interp_role"] = {INTERP_HOLD: "hold_or_step_candidate"}.get(ints[2], "unverified")
+            rec["interp_role"] = "hold_step" if ints[2] == INTERP_HOLD else "stored_unused_by_0x4FAE30"
             out.append(rec)
         return out
 
@@ -174,8 +182,24 @@ class SprFile:
         out = []
         for i in range(count):
             words = struct.unpack_from("<5i", self.data, start + i * 20)
-            out.append({"index": i, "w0": words[0], "w1": words[1], "w2": words[2],
-                        "w3": words[3], "w4": words[4]})
+            rec = {
+                "index": i,
+                "ref0": words[0],
+                "ref1": words[1],
+                "count": words[2],
+                "w3": words[3],
+                "mode": words[4],
+                # 0x4F3DE0: mode 0 = ref1 as a direct index (ref1 == -1 → none);
+                # mode 1 = ref1 into a name/id table (spr+0x78); mode 2 = ref1
+                # into the baked 0x30-byte object table. w3 is 0 in the RING
+                # sample. count is almost always 1.
+                "w0": words[0],
+                "w1": words[1],
+                "w2": words[2],
+                "w4": words[4],
+            }
+            rec["mode_name"] = {0: "direct", 1: "name_table", 2: "baked_object"}.get(words[4], "unknown")
+            out.append(rec)
         return out
 
     def links(self) -> List[Dict[str, Any]]:
@@ -203,14 +227,29 @@ class SprFile:
             off = start + i * 112
             words = struct.unpack_from("<28i", self.data, off)
             flts = struct.unpack_from("<28f", self.data, off)
+            nxt = words[5]
+            if nxt < 0:
+                policy = "one_shot"
+            elif nxt == i:
+                policy = "loop"
+            elif 0 <= nxt < count:
+                policy = "chain"
+            else:
+                policy = "invalid"
             rec = {
                 "index": i,
                 "kf0_start": words[0],
                 "kf0_count": words[1],
-                "kf1_start": words[2],
-                "kf1_count": words[3],
+                # word2/3 are a span of the 20-byte table (0x4FBC60 / 0x4F2B70),
+                # not a second keyframe track.
+                "rec20_start": words[2],
+                "rec20_count": words[3],
                 "duration": flts[4],
-                "rec20_index": words[5],
+                # word5 is the next channel index used when the key duration
+                # sum is consumed (0x4FAE30). -1 stops; self index loops;
+                # any other in-range index chains.
+                "next_channel": nxt,
+                "chain_policy": policy,
                 "w6": words[6],
                 "flag_word23": words[23],
                 "link_start": words[26],
@@ -218,11 +257,10 @@ class SprFile:
                 "unused_minus1_7_15": all(w == -1 for w in words[7:16]),
                 "w20_as_float": flts[20],
             }
-            for key, start_i, n in (("kf0", words[0], words[1]), ("kf1", words[2], words[3])):
-                if n < 0 or start_i < 0 or start_i + n > nkf:
-                    rec[key + "_out_of_range"] = True
-            if words[5] != -1 and not (0 <= words[5] < n20):
-                rec["rec20_out_of_range"] = True
+            if words[1] < 0 or words[0] < 0 or words[0] + words[1] > nkf:
+                rec["kf0_out_of_range"] = True
+            if words[3] and not (0 <= words[2] and words[2] + words[3] <= n20):
+                rec["rec20_span_out_of_range"] = True
             if words[27] and not (0 <= words[26] and words[26] + words[27] <= nlink):
                 rec["link_span_out_of_range"] = True
             out.append(rec)
@@ -268,17 +306,26 @@ class SprFile:
         keyframes = self.keyframes()
         groups = self.groups()
         sprites = self.sprites()
+        rec20 = self.rec20()
         used = [lnk for lnk in self.links() if lnk["name_index"] == ordinal]
         parts = []
         for lnk in used:
-            ch = channels[lnk["channel_index"]]
+            start_ci = lnk["channel_index"]
+            chain = _walk_channel_chain(channels, start_ci)
             parts.append({
                 "link_index": lnk["index"],
                 "link_flags": lnk["flags"],
-                "channel": ch,
+                "start_channel": start_ci,
+                "chain": chain,
+                "channel": channels[start_ci],
+                "channels": [
+                    _expand_channel(channels[ci], keyframes, groups, sprites, rec20)
+                    for ci in chain
+                ],
                 "tracks": [
-                    _expand_track("kf0", ch["kf0_start"], ch["kf0_count"], keyframes, groups, sprites),
-                    _expand_track("kf1", ch["kf1_start"], ch["kf1_count"], keyframes, groups, sprites),
+                    _expand_track("kf0", channels[start_ci]["kf0_start"],
+                                  channels[start_ci]["kf0_count"],
+                                  keyframes, groups, sprites),
                 ],
             })
         return {"name": name, "ordinal": ordinal, "parts": parts}
@@ -318,21 +365,50 @@ class SprFile:
         return json.loads(json.dumps(clip, default=_json_clean))
 
 
+def _walk_channel_chain(channels: Sequence[Dict[str, Any]], start: int, limit: int = 64) -> List[int]:
+    out: List[int] = []
+    seen = set()
+    ci = start
+    n = len(channels)
+    while 0 <= ci < n and ci not in seen and len(out) < limit:
+        seen.add(ci)
+        out.append(ci)
+        nxt = channels[ci]["next_channel"]
+        if nxt < 0 or nxt == ci:
+            break
+        ci = nxt
+    return out
+
+
+def _expand_channel(ch, keyframes, groups, sprites, rec20) -> Dict[str, Any]:
+    rec = dict(ch)
+    rec["track"] = _expand_track("kf0", ch["kf0_start"], ch["kf0_count"], keyframes, groups, sprites)
+    rs, rc = ch["rec20_start"], ch["rec20_count"]
+    rec["rec20"] = rec20[rs:rs + rc] if rc and 0 <= rs else []
+    return rec
+
+
 def _expand_track(label: str, start: int, count: int, keyframes, groups, sprites) -> Dict[str, Any]:
     keys = []
-    times_mono = True
-    prev_t = None
+    acc = 0.0
     for kf in keyframes[start:start + count]:
         entry = dict(kf)
-        if prev_t is not None and kf["time"] < prev_t:
-            times_mono = False
-        prev_t = kf["time"]
+        entry["start_time"] = acc
+        entry["end_time"] = acc + kf["duration"]
+        acc += kf["duration"]
         gi = kf["group_index"]
         if 0 <= gi < len(groups) and not groups[gi].get("out_of_range"):
             g = groups[gi]
             entry["sprites"] = sprites[g["sprite_start"]:g["sprite_start"] + g["sprite_count"]]
         keys.append(entry)
-    return {"label": label, "start": start, "count": count, "times_monotonic": times_mono, "keys": keys}
+    return {
+        "label": label,
+        "start": start,
+        "count": count,
+        "duration_sum": acc,
+        "field_is_duration": True,
+        "keys": keys,
+    }
 
 
 def _json_clean(obj: Any) -> Any:
@@ -353,8 +429,9 @@ def build_synthetic_jump() -> bytes:
       rects: dummy sentinel + one 20x20 tile at (10, 10)
       sprites: dummy-ref (identity) + visible sprite with x=-12.5, y=3, rot=0
       groups: [dummy], [visible]
-      keyframes: t=0 hold dummy; t=6 interp=1 value=1 visible; t=12 hold visible
-      one 112-byte channel, duration 12.0, one 12-byte link, name "Jump"
+      keyframes: duration 6 hold dummy; duration 6 (interp stored 1) visible
+      one 112-byte channel, duration 12.0, next_channel = 0 (loop), rec20 span (0,1)
+      one 12-byte link, name "Jump"
     """
     rects = [DUMMY_RECT, (10, 10, 20, 20)]
     # 15 words: rect, 5 floats (f1,f2,rot,x,y), then w6..w14
@@ -387,24 +464,23 @@ def build_synthetic_jump() -> bytes:
         return bytes(buf)
 
     keyframes = [
-        pack_kf(0, 0.0, INTERP_HOLD, 0.0),
+        pack_kf(0, 6.0, INTERP_HOLD, 0.0),
         pack_kf(1, 6.0, 1, 1.0),
-        pack_kf(1, 12.0, INTERP_HOLD, 1.0),
     ]
-    rec20 = [struct.pack("<5i", 0, 0, 1, 0, 0)]
+    rec20 = [struct.pack("<5i", 0, -1, 1, 0, 0)]
     links = [struct.pack("<3I", 0, 0, 0)]  # name 0 = Jump, channel 0
 
-    def pack_channel(kf0_start, kf0_count, kf1_start, kf1_count, duration, rec20_i=0):
+    def pack_channel(kf0_start, kf0_count, rec20_start, rec20_count, duration, next_channel=0):
         words = [-1] * 28
         words[0] = kf0_start
         words[1] = kf0_count
-        words[2] = kf1_start
-        words[3] = kf1_count
+        words[2] = rec20_start
+        words[3] = rec20_count
         buf = bytearray(112)
         for i, w in enumerate(words):
             struct.pack_into("<i", buf, i * 4, w)
         struct.pack_into("<f", buf, 16, duration)
-        struct.pack_into("<i", buf, 20, rec20_i)
+        struct.pack_into("<i", buf, 20, next_channel)
         struct.pack_into("<i", buf, 24, 1)          # w6 observed always 1
         for i in range(7, 16):
             struct.pack_into("<i", buf, i * 4, -1)
@@ -418,7 +494,7 @@ def build_synthetic_jump() -> bytes:
         struct.pack_into("<i", buf, 108, 0)         # link count 0 (lookup 0x4F3D90 unused)
         return bytes(buf)
 
-    channels = [pack_channel(0, 3, 0, 0, 12.0, 0)]
+    channels = [pack_channel(0, 2, 0, 1, 12.0, 0)]  # next=0 → loop
     names = ["Jump"]
 
     return _assemble(
@@ -508,38 +584,103 @@ def _assemble(rects, sprites, groups, keyframes, rec20, links, channels, names) 
     return bytes(buf)
 
 
+def play_at(channels_ex: Sequence[Dict[str, Any]], start_ci: int, t: float,
+            max_hops: int = 1024) -> Dict[str, Any]:
+    """Hold/step playback matching 0x4FAE30.
+
+    ``t`` is in the same units as key/channel durations. The clock is compared
+    against each key's *duration*; on overflow the remainder is applied to the
+    next key. After the last key, next_channel < 0 stops, next == self loops,
+    and any other index chains. No easing is applied: interp is reported as
+    stored only.
+    """
+    if t < 0:
+        t = 0.0
+    ci = start_ci
+    remaining = float(t)
+    hops = 0
+    loops = 0
+    by_idx = {ch["index"]: ch for ch in channels_ex} if channels_ex and "index" in channels_ex[0] else {
+        i: ch for i, ch in enumerate(channels_ex)
+    }
+    while hops < max_hops:
+        hops += 1
+        ch = by_idx.get(ci)
+        if ch is None:
+            return {"t": t, "channel_index": ci, "stopped": True, "reason": "missing_channel",
+                    "loops": loops, "hops": hops, "key": None, "playback": "hold_step"}
+        track = ch.get("track") or ch.get("tracks", [None])[0]
+        keys = (track or {}).get("keys") or []
+        for key in keys:
+            dur = float(key.get("duration", key.get("time", 0.0)))
+            if remaining < dur:
+                return {
+                    "t": t,
+                    "channel_index": ci,
+                    "chain_policy": ch.get("chain_policy"),
+                    "local_time": remaining,
+                    "key": key,
+                    "group_index": key.get("group_index"),
+                    "interp_stored": key.get("interp"),
+                    "playback": "hold_step",
+                    "stopped": False,
+                    "looped": loops > 0,
+                    "loops": loops,
+                    "hops": hops,
+                }
+            remaining -= dur
+        nxt = ch.get("next_channel", -1)
+        if nxt < 0:
+            last = keys[-1] if keys else None
+            return {
+                "t": t,
+                "channel_index": ci,
+                "chain_policy": "one_shot",
+                "local_time": remaining,
+                "key": last,
+                "group_index": None if last is None else last.get("group_index"),
+                "interp_stored": None if last is None else last.get("interp"),
+                "playback": "hold_step",
+                "stopped": True,
+                "ended": True,
+                "looped": loops > 0,
+                "loops": loops,
+                "hops": hops,
+            }
+        if nxt == ci:
+            total = float(ch.get("duration") or (track or {}).get("duration_sum") or 0.0)
+            if total <= 0:
+                return {"t": t, "channel_index": ci, "stopped": True, "reason": "zero_loop",
+                        "loops": loops, "hops": hops, "key": keys[0] if keys else None,
+                        "playback": "hold_step"}
+            loops += 1
+            # remainder already in ``remaining``; stay on this channel
+            continue
+        ci = nxt
+    return {"t": t, "channel_index": ci, "stopped": True, "reason": "hop_limit",
+            "loops": loops, "hops": hops, "key": None, "playback": "hold_step"}
+
+
 def sample_clip(clip: Dict[str, Any], times: Sequence[float]) -> List[Dict[str, Any]]:
-    """Per-time dump of each channel's tracks. Does not invent easing for interp 1/2:
-    keys are listed with the nearest hold (interp -1 or last key whose time <= t).
+    """Hold/step samples of each named part, following chain/loop.
+
+    Does not invent easing for interp 1/2/0/3: the official tick is step.
     """
     samples = []
     for t in times:
         item = {"t": t, "parts": []}
         for part in clip["parts"]:
-            dur = part["channel"]["duration"]
-            tracks = []
-            for tr in part["tracks"]:
-                chosen = None
-                for key in tr["keys"]:
-                    if key["time"] <= t + 1e-6:
-                        chosen = key
-                    else:
-                        break
-                if chosen is None and tr["keys"]:
-                    chosen = tr["keys"][0]
-                    mid = {"note": "t is before the first key; first key shown, not interpolated"}
-                else:
-                    mid = {}
-                if chosen and chosen.get("interp") not in (INTERP_HOLD, None) and any(
-                    k["time"] > t for k in tr["keys"]
-                ):
-                    mid["interp_unverified"] = chosen["interp"]
-                tracks.append({"label": tr["label"], "key": chosen, **mid})
-            item["parts"].append({
-                "channel_index": part["channel"]["index"],
-                "duration": dur,
-                "ended": t > dur + 1e-6,
-                "tracks": tracks,
-            })
+            expanded = part.get("channels")
+            if not expanded:
+                # fall back to the named channel only
+                ch = dict(part["channel"])
+                if part.get("tracks"):
+                    ch["track"] = part["tracks"][0]
+                expanded = [ch]
+            ev = play_at(expanded, part.get("start_channel", part["channel"]["index"]), t)
+            ev_pub = dict(ev)
+            # drop full sprite lists from the top-level key? keep them: they are
+            # already sanitized numeric transforms, no pixels.
+            item["parts"].append(ev_pub)
         samples.append(item)
     return samples

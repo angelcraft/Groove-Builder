@@ -48,7 +48,7 @@ los 27 y indexa por el puntero de cada tabla.
 | 2 | 282 | sprites / partes | 60 | `ptrs[1]` (`spr+0x40`) | — |
 | 3 | 144 | grupos `(start, count)` → sprites | 8 | `ptrs[2]` (`spr+0x48`) | `0x4F2B10` |
 | 4 | 281 | keyframes | 36 | `ptrs[3]` (`spr+0x50`) | `0x4F2B40` |
-| 5 | 258 | registros de 20 bytes (papel incompleto) | 20 | `ptrs[4]` (`spr+0x58`) | `0x4F2B70` |
+| 5 | 258 | registros de 20 bytes (hijos / spawn) | 20 | `ptrs[4]` (`spr+0x58`) | `0x4F2B70` / `0x4F3DE0` |
 | 6 | 82 | enlaces nombre → canal | 12 | `ptrs[5]` (`spr+0x60`) | — |
 | 7 | 162 | canales / clips | 112 | `ptrs[6]` (`spr+0x68`) | `0x4F2BA0` |
 | 11 | 28 | nombres de animación (tabla 3) | u16 + pool | dir `ptrs[21]` (`spr+0xE0`), pool `ptrs[22]` (`spr+0xE8`) | `0x4F3340` |
@@ -65,15 +65,15 @@ nombre "Jump"
   → enlaces 12 B  (name_index, channel_index, flags)
   → canal 112 B
         word0,1 = (kf0_start, kf0_count)     → keyframes 36 B
-        word2,3 = (kf1_start, kf1_count)     → segunda pista de keyframes
-        word4   = duration (f32)
-        word5   = índice en la tabla de 20 B
-        word23  = flags (Jump: 0x10)
-        word26,27 = span opcional hacia los enlaces de 12 B (en Jump el count es 0)
+        word2,3 = (rec20_start, rec20_count) → tabla de 20 B (no es una 2ª pista de kf)
+        word4   = duration (f32) = suma de las duraciones de los keyframes
+        word5   = canal siguiente: -1 = one-shot, self = bucle, otro = cadena
+        word23  = flags (Jump visible: 0x10)
+        word26,27 = span opcional hacia los enlaces de 12 B (count 0 en los inicios de Jump)
   → keyframe 36 B
         word0 = group_index
-        word1 = time (f32)
-        word2 = interp  (-1 = hold/step candidato; 1 y 2 sin easing acreditado)
+        word1 = duration (f32), no un instante absoluto
+        word2 = interp almacenado; el tick oficial no lo lee
         word4 = value (f32)
   → grupo 8 B  (sprite_start, sprite_count)
   → sprite 60 B
@@ -88,6 +88,22 @@ nombre "Jump"
 Los word0/word1 del canal **no** son un span directo a los sprites de 60
 bytes. `0x4F3FD0` / `0x4F2B40` los tratan como índices de keyframes de 36
 bytes (`header[4]`, `ptrs[3]`, stride `0x24`).
+
+Los word2/word3 **tampoco** son una segunda pista de keyframes. `0x4FBC60`
+los recorre con `0x4F2B70` (stride 20, `ptrs[4]`). Cada registro de 20
+bytes es `{ref0, ref1, count, 0, mode}` y `0x4F3DE0` interpreta `mode`:
+0 = índice directo (`ref1 == -1` → ninguno), 1 = tabla de nombres en
+`spr+0x78`, 2 = objeto horneado de 0x30 bytes. En RING, 251 de 258
+registros tienen `mode = 0`, 5 tienen `mode = 1` y 2 tienen `mode = 2`.
+El `count` es 1 en 253 de 258. El canal 70 de Jump apunta a
+`rec20[146] = (20, -1, 1, 0, 0)`.
+
+El word5 **no** es un índice de esa tabla. En `0x4FAE30`, cuando se
+agotan las duraciones del canal, `word5` es el canal al que saltar:
+`-1` detiene (one-shot), el propio índice recicla (bucle), cualquier
+otro índice válido encadena. En esta muestra: 17 one-shot, 114 bucles,
+31 cadenas; los 162 valores están en rango. `flag_word23` no decide el
+bucle: hay bucles y one-shots con el mismo `0x10`.
 
 ## 4. X negativa: dos fenómenos distintos
 
@@ -112,42 +128,66 @@ Resultados nativos (Unicorn, funciones originales):
 - `0x4F2BA0` devolvió los canales 70 y 83 en la dirección esperada.
 - `0x4F2B40` devolvió el keyframe 93 en la dirección esperada.
 
-El clip no está en una sola pista:
+Hay **dos presentaciones oficiales** con el nombre `Jump` (y los enlaces
+52 y 53 arrancan el mismo canal):
 
-| Enlace | Canal | Duración | Pista kf0 | Pista kf1 |
-|--------|-------|----------|-----------|-----------|
-| 18, y 52/53 (el 83 está duplicado) | 70 | 12.0 | 3 keys en 93–95, tiempos **no** monótonos (6, 6, 0), grupos dummy | 1 key en t=6, grupo 55 (4 sprites reales) |
-| | 83 | 12.0 | 1 key en t=12, el mismo grupo 55 | vacía |
+| Enlace | Canal inicial | Cadena (word5) | Qué dibuja |
+|--------|---------------|----------------|------------|
+| 18 (también lo usa Touch en el enlace 19) | 70, dur 12, flags `0x10` | 70 → 69 (bucle) | Solo rectángulos dummy. kf 93–95: duraciones **6, 6, 0** (suma 12), grupos 20, 77, 20, interp almacenado 2, 1, −1, `value` 1.0 / 0.0 / 0.0. El canal 69 dura 1 y se recicla con el grupo 20. `rec20[146] = (20, -1, 1, 0, 0)`. |
+| 52 y 53 (duplicados) | 83, dur 12, flags `0x10` | 83 → 81 → 82 (bucle) | **Pose visible.** |
 
-El **pose visible** es el grupo 55: cuatro partes (rects 47, 38, 37, 46)
-con escala candidata `(1, 1)`, rotaciones ~0.15 / 0.07 / 0.07 / −0.23 rad
-y traslaciones `(76.40, 42.26)`, `(22.78, 180.31)`, `(−2.05, 191.00)`,
-`(−69.50, 38.31)`. Es un compuesto de 4 teselas, no una secuencia de
-fotogramas. La pista primaria del canal 70 apunta a dummies y parece una
-pista de propiedad (interp 2 y 1 en t=6, hold en t=0), no el dibujo
-principal.
+El **pose visible** (canal 83, un solo key, duración 12, interp −1) es el
+grupo 55: cuatro partes (rects 47, 38, 37, 46) con escala `(1, 1)`,
+rotaciones ~0.15 / 0.07 / 0.07 / −0.23 rad y traslaciones `(76.40,
+42.26)`, `(22.78, 180.31)`, `(−2.05, 191.00)`, `(−69.50, 38.31)`. Es un
+compuesto, no una tira de fotogramas. Al terminar los 12, encadena al
+canal 81 (duración 8, grupos 53, 54, 53; 5 sprites, se añade el rect 49)
+y luego al 82 (duración 18, 8 keys que recorren los grupos 52…54 y se
+recicla). Vectores hold/step en `JUMP_SANITIZED.json`
+(`playback_hold_step`).
+
+La interpretación anterior de «kf1 = grupo 55 en el canal 70» era
+incorrecta: word2/3 = `(146, 1)` es el span de `rec20`, no un keyframe.
 
 **Idle** no figura en la tabla 3 de esta muestra (28 nombres: Jump, Hit,
 Touch, Reset, Pa–Po, FlyStart/End/Pass, Burst, SetupFly, ScreenIn/Out,
 MaskStep/Open, ZoomIn/Out, BgStep, BgTutorial, NightMode, BlackMode,
 SleepMode, CastMask, Remix8, Remix16).
 
-**Unidades de tiempo.** Duración y `time` son `f32`. En esta muestra las
-duraciones de canal son enteros (0, 1, 5, 6, 8, 12, …, 60, 120, …, 641).
-La presencia de 60 y 120 sugiere recuentos de fotograma a 60 Hz, pero **no
-está acreditado**: el reproductor en `0x4FA750` / `0x4FAE30` multiplica
-estas magnitudes por escalas del objeto runtime (`+0xD0`, `+0xCC`) y no se
-ha localizado una conversión `1/60`. No se inventa un FPS. El interp `-1`
-es un hold/step candidato; 1 y 2 se vuelcan sin afirmar easing.
+**Unidades de tiempo.** El campo `f32` del keyframe es una **duración**.
+`0x4FAE30` hace `clock += dt`, compara con esa duración, resta el
+exceso y avanza de key. En los 162 canales la suma de duraciones de
+keys coincide con `channel.duration`. Las 281 duraciones de key y las
+162 de canal son enteras (0, 1, 5, 6, 8, 12, …, 60, 120, …, 641). El
+tick `0x4FA750` escala `dt` con los factores del objeto (`+0xD0`,
+`+0xCC`) y se lo pasa tal cual a `0x4FAE30`. No hay constante 60 ni
+`1/60` en esas funciones. `0x4FAA00` usa `0.1f` solo como épsilon para
+sincronizar relojes hijos. Las magnitudes parecen recuentos de
+fotograma, pero el reproductor es agnóstico: la unidad es la de `dt`
+del llamador. **No se afirma un FPS.**
 
-**Bucle frente a one-shot.** El canal de Jump lleva `flag_word23 = 0x10`.
-El bucle o el one-shot lo decide sobre todo el objeto runtime
-(`0x4FA750`, flags en `+0x85` / `+0x86` / `+0x8c`), no un campo de fichero
-que hayamos demostrado. No se afirma un modo de repetición.
+**Bucle frente a one-shot.** Lo decide `word5` del canal, no
+`flag_word23`. Los flags `+0x85` / `+0x86` del objeto runtime pueden
+inhibir el tick, y `+0x340` / `+0x344` pueden anular un salto, pero la
+política de fichero ya está en el canal. La pose visible de Jump no
+buclea el grupo 55: es un one-shot de 12 que encadena a un ciclo de 18.
+
+**Interp 1 y 2.** El tick oficial (`0x4FAE30` / `0x4FB2C0`) **no carga**
+el campo `+8`. Los 13 sitios que llaman a `0x4F2B40` leen duración
+(`+4`) o el par `+0x18`/`+0x1c` (animación hija), nunca el enum. En
+esta muestra el enum vale −1 (221), 0 (21), 1 (11), 2 (25) o 3 (3). La
+cadena visible 83→81→82 usa solo −1, coherente con hold/step. Los
+valores 1 y 2 aparecen en el canal dummy 70, no en la pose de 4
+sprites. El objeto de `0x4F8EC0` interpola posición 2D con cuadrática
+(`p + v t + ½ a t²` si `+0x9c == 0`) o `powf` (PLT `0xA65DC0`) si no;
+es un tween de runtime distinto, no el enum del keyframe. El sampler
+del anfitrión replica hold/step y **no inventa easing**.
 
 **Segunda variante.** En este box solo está `type_00/main.spr` (notas
-previas: lo comparten type 0 y type 2). No hay un segundo SPR oficial de
-RING para comparar. El harness acepta cualquier SPR legal por `--spr`.
+previas: lo comparten type 0 y type 2). `type_01` tiene únicamente
+`bg.spr` (fondo; conteos distintos; no hay Jump). No hay un segundo
+SPR oficial de personaje RING para comparar. El harness acepta
+cualquier SPR legal por `--spr`.
 
 El detalle numérico (sin bytes de recurso) está en
 [JUMP_SANITIZED.json](JUMP_SANITIZED.json).
@@ -176,23 +216,33 @@ de animación de escena**, no el stride de 112 bytes. Los “registros 112 y
 ## 7. Pruebas
 
 - Fixture sintético (sin recursos del juego): `python3 tests/emulation/test_spr_harness.py`
-  — 7 casos de anfitrión, siempre.
+  — 8 casos de anfitrión, siempre.
 - Con imagen plana: `GE_MAIN_IMG=/private/main.img python3 tests/emulation/test_spr_harness.py`
   — además relocaliza, `find_anim("Jump") == 0` y comprueba punteros de
-  canal/keyframe contra las funciones originales. En esta sesión: **8/8**.
+  canal/keyframe contra las funciones originales. En esta sesión: **9/9**.
 - Muestra legal de RING: relocate, `find_anim`, `get_channel` y
   `get_keyframe` coinciden con el parse de anfitrión.
 
-## 8. Abierto
+## 8. Cerrado en esta pasada / sigue abierto
 
-- Easing exacto de `interp` 1 y 2 (hace falta instrumentar `0x4F8EB0` /
-  `0x4F92C0` con el objeto runtime, no solo el SPR).
-- Papel de la tabla de 20 bytes (`word5` del canal; en Jump: `(18, 25, 1, 0, 0)`
-  y `(27, 63, 1, 0, 0)`).
+Cerrado:
+
+- El campo `f32` del keyframe es duración; el tick es hold/step
+  (`0x4FAE30`).
+- `word5` del canal es el canal siguiente (one-shot / bucle / cadena).
+- `word2/3` es el span de la tabla de 20 bytes; `0x4F3DE0` interpreta
+  `mode`. La atribución previa de `word5` a `rec20` era errónea.
+- Las dos presentaciones de Jump (dummy 70→69 y pose visible 83→81→82).
+- El tick oficial no lee `interp`. No se afirma easing para 1 y 2.
+- El reproductor no convierte a 60 Hz; la unidad es la de `dt`.
+
+Abierto:
+
+- Si algún otro camino (horneado, curva de `value`, objeto `0x4F8EC0`)
+  llega a usar el enum `interp` 0/1/2/3.
+- Significado concreto de `ref0` / `ref1` en cada `mode` de la tabla de
+  20 bytes (en Jump, `(20, -1, 1, 0, 0)`).
 - Campos restantes del sprite de 60 bytes (`w6`, `w8`, `w10`…).
-- Si el span kf0 de 3 keys no monótonas son tres pistas paralelas o una
-  sola curva desordenada.
+- El `dt` exacto que SceneRing pasa a `0x4FA750` (¿1.0 por fotograma?).
 - Comparar Jump en una segunda variante oficial cuando el propietario la
   tenga.
-- Unidad de tiempo (posible recuento a 60 Hz, no acreditado).
-- Modo bucle / one-shot del objeto runtime.
