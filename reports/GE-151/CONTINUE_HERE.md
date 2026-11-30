@@ -551,3 +551,13 @@ con los marcos SDK reales, y la prueba física (no autorizada; copia JKSV previa
 - Formateador entero: no se implementa. Detalle en reports/AUDIT/PR9_afdbdd4_SDK_STACK.json y
   tools/sdk_stack_bound_arm64.py.
 - Pendiente: D por sitio y el hilo de cada hook (prueba física no autorizada; copia JKSV previa).
+
+### Cuarta pasada Grok (2026-11-30): fase 2 preparada
+
+- Build: `tools/build_engine.py --inert-probe`. Comprobación: `tools/check_inert_probe_arm64.py <build>` (PASS).
+- Decodificar el resultado: `tools/decode_stack_probe.py stack_probe.bin`.
+- Instalar, recoger y restaurar en Windows: `tools/windows/phase2_inert_probe.ps1`.
+- T10 con cues ordenadas (fn, slot y args) y negativos: AB 31/31, volátil 69/69, persistente 69/69.
+- El motor A/B no cambia (artefactos idénticos).
+- Pendiente: autorización del propietario para la fase 2 física (JKSV antes), devolución de `stack_probe.bin` y
+  decisión GO/STOP. Después, la fase 3 (A/B volátil `a965d565…`).

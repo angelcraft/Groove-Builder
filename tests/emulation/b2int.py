@@ -234,7 +234,22 @@ def cue_args(env):   # (fn, scene is the modelled scene of a hosted slot, a0..a3
     sc = set(env.h.scenes.values())
     return [(hex(c[2]), c[3][0] in sc, [(x & 0xffffffff) - ((x & 0x80000000) << 1) for x in (c[3][2], c[3][3], c[3][4], c[3][5])])
             for c in env.h.calls[env.h.cue_mark:] if isinstance(c[2], int) and c[2] in _CUESET]
-def cues_ok(env, slot, n=1): return dict(cue_counter(env)) == {k: v * n for k, v in CUE_EXPECT[slot].items()}
+def cues_ok(env, slot, n=1): return dict(cue_counter(env)) == {k: v * n for k, v in CUE_EXPECT[slot].items()} and cue_seq_ok(env, slot)
+# GE-154 7267490811: exact ORDERED sequence (cue fn, hosting scene slot from getScenePtr, signed a0..a3), not a Counter.
+def cue_seq(env):
+    inv = {v: k for k, v in env.h.scenes.items()}
+    return [(hex(c[2]), inv.get(c[3][0]), tuple((x & 0xffffffff) - ((x & 0x80000000) << 1) for x in (c[3][2], c[3][3], c[3][4], c[3][5])))
+            for c in env.h.calls[env.h.cue_mark:] if isinstance(c[2], int) and c[2] in _CUESET]
+# GE-155 diag packages: A = RING (game slot 9) .hoop -1 then .hoop 2; B = KAERU (game slot 5) .frog3 3, twice.
+CUE_SEQ = {"A": [("0x217960", 9, (-1, 0, 0, 0)), ("0x217960", 9, (2, 0, 0, 0))],
+           "B": [("0x1b8db0", 5, (3, 0, 0, 0)), ("0x1b8db0", 5, (3, 0, 0, 0))]}
+def cue_seq_ok(env, slot): return cue_seq(env) == CUE_SEQ[slot]
+OLD_ORACLE = False   # negative test only: the pre-afdbdd4 harness (getScenePtr unmodelled -> returns 0)
+def mrun_counts(env):
+    h, m = env.h, env.m
+    return {nm: (h.ri(m.g("5gMRunE.%d" % i)) & 0xffffffff if (N + "5gMRunE.%d" % i) in m.sym else None) for i, nm in ((7, "calls"), (8, "callsSkipped"))}
+def counts_ok(env, slot, n=1):
+    c = mrun_counts(env); return c["callsSkipped"] == 0 and c["calls"] == len(CUE_SEQ[slot])
 class Env:
     def __init__(s, kind, v0=True, cur_thread=True, ret_scene=RET_SCENE):
         s.kind = kind
@@ -248,7 +263,7 @@ class Env:
         # (callsSkipped) and no cue function ever ran in emulation. Model it as a per-slot scene object; the cue
         # functions themselves stay at the game boundary (recorded with their arguments, return 0).
         h.scenes = {}
-        h.stubs[0x4D9EA0] = lambda hh: hh.scenes.setdefault(hh._args()[1] & 0xffffffff, hh.alloc(0x400))
+        if not OLD_ORACLE: h.stubs[0x4D9EA0] = lambda hh: hh.scenes.setdefault(hh._args()[1] & 0xffffffff, hh.alloc(0x400))
         h.appends = collections.Counter()
         h.pre[X.APPEND] = lambda hh, a: (hh.appends.update([hh.phase.split(":")[0]]), None)[1]
         s.m = Mod(h, S, sd_tree(kind, v0), cur_thread); h.m = s.m
@@ -463,8 +478,8 @@ def v0_session(slot, mode, k=3):
     st["mrun"] = {k2: mrun_field(env, i) for i, k2 in enumerate(("started", "gameplayStarted", "reachedEnd", "finished", "stopped"))}
     st["exits"] = list(h.exits); st["seq_next"] = h.ri(b["seq"] + 0x18); st["retry_flag"] = h.ri(env.flags) != b["flags0"]
     st["cues"] = cue_hits(env); st["cues_ok"] = cues_ok(env, slot)
-    st["cue_args"] = cue_args(env)
-    st["mrun_counts"] = {nm: (h.ri(m.g("5gMRunE.%d" % i)) & 0xffffffff if (N + "5gMRunE.%d" % i) in m.sym else None) for i, nm in ((7, "calls"), (8, "callsSkipped"))}
+    st["cue_args"] = cue_args(env); st["cue_seq"] = cue_seq(env)
+    st["mrun_counts"] = mrun_counts(env)
     st["teardown"] = env.destroy(b); st["b2_after"] = m.b2()
     st["cursor"] = map_back(env, mp)
     st["v0_log"] = [l for l in (m.sdlog() + m.log()).splitlines() if "v0:" in l or "B2 barrier" in l or "exit:" in l][-8:]
@@ -682,7 +697,7 @@ def v0_retry(slot, retries=1, final="finish", late=False, recognized=True, k=2):
     if not recognized:
         env.tick(b, 4); st["refused_exits"] = list(h.exits); st["init_gameplay_calls"] = st.get("igc", 0)
         st["final_mrun_started"] = mrun_field(env, 0)
-    elif final == "finish": cue_reset(env); st["ticks"] = env.run_to_finish(b, "5gMRunE"); st["final_cues"] = cue_hits(env); st["final_cues_ok"] = cues_ok(env, slot)
+    elif final == "finish": cue_reset(env); st["ticks"] = env.run_to_finish(b, "5gMRunE"); st["final_cues"] = cue_hits(env); st["final_cues_ok"] = cues_ok(env, slot); st["final_seq"] = cue_seq(env); st["final_counts"] = mrun_counts(env)
     else: env.tick(b, k)
     st["mrun"] = {k2: mrun_field(env, i) for i, k2 in enumerate(("started", "gameplayStarted", "reachedEnd", "finished", "stopped"))}
     st["exits"] = list(h.exits); st["seq_next"] = h.ri(b["seq"] + 0x18)
@@ -766,7 +781,7 @@ def v0_aba():
         h.exits.clear(); n = len(confirm(env, mp, slot)); run = {"slot": slot, "launches": n}
         if n:
             h.call(MAP_DTOR, mp); b = env.build(); run["diverted"] = h.rq(m.g("11gMultiStageE")) == b["stage"]
-            cue_reset(env); run["ticks"] = env.run_to_finish(b, "5gMRunE"); run["cues"] = cue_hits(env); run["cues_ok"] = cues_ok(env, slot)
+            cue_reset(env); run["ticks"] = env.run_to_finish(b, "5gMRunE"); run["cues"] = cue_hits(env); run["cues_ok"] = cues_ok(env, slot); run["seq"] = cue_seq(env); run["counts"] = mrun_counts(env)
             run["teardown_ok"] = ok_teardown(env.destroy(b))
             map_back(env, mp); run["phase_after_return"] = env.phase_after_return
         st["runs"].append(run)
@@ -833,7 +848,7 @@ for slot in ("A", "B"):
             check(r["v0_bound"], t + ": V0 backend not bound")
             check(r["launches"] == 1 and r["diverted"] and r["multiV0"] == 1 and r["b2_after_ctor"]["active"] == 1, t + ": custom stage not constructed through Execution/H-open")
             if mode == "finish": check(r["mrun"]["finished"] == 1 and any(e[1] == 1 for e in r["exits"]) and r["seq_next"] == RET_SCENE and not r["retry_flag"], t + ": finish/exit")
-            if mode == "finish": check(r["cues_ok"] and all(x[1] for x in r["cue_args"]) and r["mrun_counts"]["callsSkipped"] == 0, t + ": chart cues not executed as packaged " + str((r["cues"], r["cue_args"], r["mrun_counts"])))
+            if mode == "finish": check(r["cues_ok"] and [tuple(x[:2]) + (tuple(x[2]),) for x in r["cue_seq"]] == CUE_SEQ[slot] and r["mrun_counts"] == {"calls": len(CUE_SEQ[slot]), "callsSkipped": 0}, t + ": chart cues not executed as packaged (ordered fn/slot/args) " + str((r["cue_seq"], r["mrun_counts"])))
             check(ok_teardown(r["teardown"]) and r["b2_after"]["active"] == 0, t + ": teardown")
             check(tuple(r["cursor"][:3]) == SLOTS[slot], t + ": cursor not restored " + str(r["cursor"]))
             check(r["sd_changed"] == [] and r["custom_saves"] == [], t + ": SD mutated without accredited sync " + str(r["sd_changed"]))
@@ -841,6 +856,31 @@ for slot in ("A", "B"):
             check(r["session_active"] == int(not DIAG) and r["second_launches"] == int(DIAG), t + ": second custom launch allowed while H9 Pending")
             check(r["v0_phase_after_map_return"] == (6 if DIAG else 4), t + ": H9 not Pending after map return")
             check(r["faults"] == 0, t + ": V0 dispatcher faults %d" % r["faults"])
+# GE-154 7267490811: negative tests of the oracle itself.
+def _old_oracle(slot):
+    global OLD_ORACLE
+    OLD_ORACLE = True   # forked child only
+    return v0_session(slot, "finish")
+for slot in ("A", "B"):
+    r = case("Oracle/negative: pre-afdbdd4 getScenePtr model must FAIL (%s)" % slot, lambda: _old_oracle(slot))
+    if "error" not in r:
+        check(not r["cues_ok"] and r["cue_seq"] == [] and r["mrun_counts"]["callsSkipped"] > 0, r["tag"] + ": old oracle accepted " + str((r["cue_seq"], r["mrun_counts"])))
+def _oracle_rejects():
+    from types import SimpleNamespace as NS
+    scenes = {9: 0x1000, 5: 0x2000}
+    def fake(seq):
+        calls = [(0, 0, int(fn, 16), [scenes.get(sl, 0x3000), 0] + [a & 0xffffffff for a in args]) for fn, sl, args in seq]
+        return NS(h=NS(calls=calls, cue_mark=0, scenes=scenes))
+    a = CUE_SEQ["A"]; out = {"exact": cue_seq_ok(fake(a), "A")}
+    out["reordered"] = cue_seq_ok(fake(a[::-1]), "A")
+    out["wrong_slot"] = cue_seq_ok(fake([(f, 5, g) for f, _, g in a]), "A")
+    out["wrong_args"] = cue_seq_ok(fake([(a[0][0], 9, (-1, 0, 0, 0))] * 2), "A")
+    out["extra_call"] = cue_seq_ok(fake(a + a[:1]), "A")
+    out["other_package"] = cue_seq_ok(fake(CUE_SEQ["B"]), "A")
+    return out
+r = case("Oracle/negative: reordered, wrong slot, wrong args, extra call, other package", _oracle_rejects)
+if "error" not in r:
+    check(r["exact"] and not any(r[k] for k in ("reordered", "wrong_slot", "wrong_args", "extra_call", "other_package")), r["tag"] + ": " + str(r))
 case("V0/retry/immutable-A", custom_retry)
 # audit cases (GE-152): owner decision "Retry reloads the SAME Custom Remix, never native REMIX_21"
 def chk_retry(r, n, final):
@@ -853,7 +893,7 @@ def chk_retry(r, n, final):
         if "late_appended" in a: check(a["late_appended"] == 0 and a["late_threads_delta"] == 0, t + ": late spawn appended")
     check(len(r["construct_ids"]) == n + 1 and len(set(r["construct_ids"])) == 1, t + ": constructed ids " + str(r["construct_ids"]))
     if final == "finish": check(r["mrun"]["finished"] == 1 and r["seq_next"] == RET_SCENE, t + ": final finish/exit")
-    if final == "finish": check(r.get("final_cues_ok"), t + ": final attempt did not play the packaged chart " + str(r.get("final_cues")))
+    if final == "finish": check(r.get("final_cues_ok") and r.get("final_counts") == {"calls": len(CUE_SEQ[r["slot"]]), "callsSkipped": 0}, t + ": final attempt did not play the packaged chart " + str((r.get("final_seq"), r.get("final_counts"))))
     check(ok_teardown(r["teardown"]) and r["b2_after"]["active"] == 0, t + ": final teardown")
     check(r["sd_changed"] == [] and r["blob_changed"] == [], t + ": SD/blob changed")
     check(r["v0_phase_after_map_return"] == (6 if DIAG else 4), t + ": H9 not Pending after map return")
@@ -895,9 +935,9 @@ for slot in ("A", "B"):
 r = case("V0/A->B->A same boot (audit)", v0_aba)
 if "error" not in r:
     vol = DIAG
-    if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 and x["cues_ok"] for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
+    if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 and x["cues_ok"] and x["counts"] == {"calls": 2, "callsSkipped": 0} for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
     else: check(r["runs"][0]["phase_after_return"] == 4 and r["runs"][1]["launches"] == 0 and r["runs"][2]["launches"] == 0, r["tag"] + ": persistent profile must keep the Pending session " + str(r["runs"]))
-    check(r["runs"][0].get("cues_ok"), r["tag"] + ": first run did not play the packaged chart " + str(r["runs"][0]))
+    check(r["runs"][0].get("cues_ok") and r["runs"][0].get("counts") == {"calls": 2, "callsSkipped": 0}, r["tag"] + ": first run did not play the packaged chart " + str(r["runs"][0]))
     check(r["sd_changed"] == [] and r["faults"] == 0 and r["breaks"] == 0, r["tag"] + ": SD/faults/breaks " + str({k: r[k] for k in ("sd_changed", "faults", "breaks")}))
 # foreign-module interactions (GE-152 t172u)
 r = case("Foreign/InitGameplay from another module outside session (Orochi R20)", foreign_initgameplay)
