@@ -739,16 +739,43 @@ def mul_matrix(a: Sequence[float], b: Sequence[float]) -> List[float]:
 
 
 def compose_world(*mats: Sequence[float]) -> List[float]:
-    """Compose a world chain in the 0x4F6EE0 application order (first applied first).
+    """Left-fold with 0x4F1470: each matrix is applied after the accumulator.
 
-    Official walk: root (mgr+0x2878) → obj+0x128 → obj+0x130 → local obj+8
-    → obj+0x138 → obj+0x88, then the part TRS. Each step is 0x4F4FE0 /
-    0x4F1470, i.e. later · earlier. With identity parents this equals the
-    last (part) matrix.
+    mul_matrix(A, B) = B·A, so compose_world(A, B, C) = C·B·A (A first).
+    With identity parents this equals the last (part) matrix. It is *not*
+    the official 0x4F6EE0 slot walk: slots 1, 2 and the local node are
+    right-multiplied (applied first). Use compose_world_slots for that.
     """
     w = identity_matrix()
     for m in mats:
         w = mul_matrix(w, m)
+    return w
+
+
+def compose_world_slots(root: Sequence[float], local: Sequence[float],
+                        slot0: Optional[Sequence[float]] = None,
+                        slot1: Optional[Sequence[float]] = None,
+                        slot2: Optional[Sequence[float]] = None,
+                        plus88: Optional[Sequence[float]] = None) -> List[float]:
+    """Official 0x4F6EE0 operand order. 0x4F4FE0(out, A, B) writes B·A.
+
+    W := rebuild(mgr+0x2878)          # root
+    if slot0 (obj+0x128): W := slot0 · W    # applied after
+    if slot1 (obj+0x130): W := W · slot1    # applied first
+    W := W · rebuild(obj+8)                 # local first
+    if slot2 (obj+0x138): W := W · slot2    # applied first
+    W := rebuild(obj+0x88) · W              # +0x88 applied after
+    """
+    w = list(root)
+    if slot0 is not None:
+        w = mul_matrix(w, slot0)
+    if slot1 is not None:
+        w = mul_matrix(slot1, w)
+    w = mul_matrix(local, w)
+    if slot2 is not None:
+        w = mul_matrix(slot2, w)
+    if plus88 is not None:
+        w = mul_matrix(w, plus88)
     return w
 
 
@@ -779,10 +806,13 @@ def world_quad(sx: float, sy: float, rot: float, tx: float, ty: float,
 def uv_atlas(rect: Dict[str, Any]) -> Dict[str, Any]:
     """Atlas UV box as stored (Y+ down in the atlas). No CPU-side V flip.
 
-    0x4F5320 / 0x4F5440 pass (x, y, w, h) unchanged to vfunc 0xA8. A
-    secondary UV matrix at the runtime object (+0x288, 0x4FF6C4) adds
-    translation (cx, -cy) with cx=x+w/2, cy=y+h/2 — a Y negation of the
-    atlas centre only, not of world (tx, ty).
+    0x4F5320 / 0x4F5440 pass (x, y, w, h) unchanged to vfunc 0xA8
+    (scvtf of the stored ints). A secondary UV matrix at the runtime
+    object (+0x288, 0x4FF6C4) adds translation (cx, -cy) with
+    cx=x+w/2, cy=y+h/2. 0x4FE5F0 may also scale that UV matrix by
+    (sx, -sy) when 0x4F5B30 texture flags differ, and negate the
+    texture height when composing it. Those are UV-matrix ops, not a
+    CPU flip of the atlas box or of world (tx, ty).
     """
     x, y, w, h = float(rect["x"]), float(rect["y"]), float(rect["w"]), float(rect["h"])
     return {

@@ -17,8 +17,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from spr_parse import (  # noqa: E402
-    DUMMY_RECT, SprError, SprFile, apply_matrix, build_synthetic_jump, compose_world, identity_matrix,
-    local_corners, mul_matrix, part_matrix, play_at, sample_clip, world_quad,
+    DUMMY_RECT, SprError, SprFile, apply_matrix, build_synthetic_jump, compose_world,
+    compose_world_slots, identity_matrix, local_corners, mul_matrix, part_matrix,
+    play_at, sample_clip, world_quad,
 )
 
 
@@ -206,6 +207,58 @@ class UnicornSprTests(unittest.TestCase):
                 self.assertAlmostEqual(px, corner["x"], places=4)
                 self.assertAlmostEqual(py, corner["y"], places=4)
 
+    def test_native_slot_order_matches_host(self):
+        from spr_harness import Harness
+        h = Harness(self.image)
+        root = part_matrix(1, 1, 0, 10, 0)
+        rot = part_matrix(1, 1, math.pi / 2, 0, 0)
+        # Official slot0: W := slot0 · root  == mul_matrix(root, slot0)
+        n0 = h.mul_matrix(root, rot)
+        h0 = compose_world_slots(root, identity_matrix(), slot0=rot)
+        for a, b in zip(n0, h0):
+            self.assertAlmostEqual(a, b, places=5)
+        # Official slot1: W := root · slot1 == mul_matrix(slot1, root)
+        n1 = h.mul_matrix(rot, root)
+        h1 = compose_world_slots(root, identity_matrix(), slot1=rot)
+        for a, b in zip(n1, h1):
+            self.assertAlmostEqual(a, b, places=5)
+        px0, py0 = h.xform_point(n0, 0, 0)
+        px1, py1 = h.xform_point(n1, 0, 0)
+        self.assertAlmostEqual(px0, 0.0, places=5)
+        self.assertAlmostEqual(py0, 10.0, places=5)
+        self.assertAlmostEqual(px1, 10.0, places=5)
+        self.assertAlmostEqual(py1, 0.0, places=5)
+
+    def test_native_draw_submit_records_atlas_rect(self):
+        from spr_harness import Harness
+        h = Harness(self.image)
+        h.install_renderer_stubs()
+        spr_ptr = h.load_spr(build_synthetic_jump())
+        holder = h.holder(spr_ptr)
+        texid = 7
+        h.mu.mem_write(holder + 0x10, __import__("struct").pack("<I", texid))
+        m0, m1, m2 = h.alloc(0x40, 0), h.alloc(0x40, 0), h.alloc(0x40, 0)
+        side = h.alloc(0x10, 0)
+        # Dummy sentinel (rect 0, x+w < 0) must not call vfunc 0xA8.
+        skipped = h.draw_submit(holder, 0, m0, m1, m2, tex_side=side)
+        self.assertFalse(any(c["vfunc"] == 0xA8 for c in skipped))
+        recs = h.draw_submit(holder, 1, m0, m1, m2, tex_side=side, w5=1, w6=2, w7=3)
+        vf = {c["vfunc"]: c for c in recs}
+        self.assertEqual(set(vf), {0x90, 0x98, 0xA0, 0xA8})
+        self.assertEqual(vf[0x90]["x1"], m0)
+        self.assertEqual(vf[0x98]["x1"], m1)
+        self.assertEqual(vf[0xA0]["x1"], m2)
+        a8 = vf[0xA8]
+        self.assertEqual(a8["x1"], texid)
+        self.assertEqual(a8["x2"], 1)
+        self.assertEqual(a8["x3"], 2)
+        self.assertEqual(a8["x4"], 3)
+        self.assertEqual(a8["x5"], side)
+        self.assertAlmostEqual(a8["s0"], 10.0, places=5)
+        self.assertAlmostEqual(a8["s1"], 10.0, places=5)
+        self.assertAlmostEqual(a8["s2"], 20.0, places=5)
+        self.assertAlmostEqual(a8["s3"], 20.0, places=5)
+
 
 class JumpComposeTests(unittest.TestCase):
     def test_body_and_limbs_coexist_in_group_55_model(self):
@@ -228,6 +281,34 @@ class JumpComposeTests(unittest.TestCase):
     def test_identity_parents_leave_local_unchanged(self):
         m = part_matrix(1, 1, 0.3, 10, 20)
         self.assertEqual(compose_world(identity_matrix(), identity_matrix(), m), m)
+
+    def test_slot_operand_order_differs(self):
+        # Translations commute; rotation does not. Official slot0 is left-multiply
+        # (applied after the root); slot1 is right-multiply (applied first).
+        root = part_matrix(1, 1, 0, 10, 0)
+        rot = part_matrix(1, 1, math.pi / 2, 0, 0)
+        local = identity_matrix()
+        w0 = compose_world_slots(root, local, slot0=rot)
+        w1 = compose_world_slots(root, local, slot1=rot)
+        x0, y0 = apply_matrix(w0, 0, 0)
+        x1, y1 = apply_matrix(w1, 0, 0)
+        self.assertAlmostEqual(x0, 0.0, places=5)
+        self.assertAlmostEqual(y0, 10.0, places=5)
+        self.assertAlmostEqual(x1, 10.0, places=5)
+        self.assertAlmostEqual(y1, 0.0, places=5)
+        # A naive left-fold compose_world(root, rot) matches slot0, not slot1.
+        left = compose_world(root, rot)
+        for a, b in zip(left, w0):
+            self.assertAlmostEqual(a, b, places=5)
+        self.assertNotEqual([round(v, 5) for v in w0], [round(v, 5) for v in w1])
+
+    def test_group_55_official_submit_is_last_to_first(self):
+        # File / catalog order is 47, 38, 37, 46. 0x5001C0 walks count-1..0
+        # and 0x4FE5F0 submits after each sprite's children, so later submits
+        # are the earlier list entries (painter front if later = on top).
+        file_order = [47, 38, 37, 46]
+        official_submit = list(reversed(file_order))
+        self.assertEqual(official_submit, [46, 37, 38, 47])
 
 
 

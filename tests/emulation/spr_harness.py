@@ -56,6 +56,8 @@ FN_FIND_ANIM = 0x4F3340         # name table 3, strcmp via PLT 0xA65FB0
 FN_PART_MATRIX = 0x4F4950        # part TRS (axis char in w1, sx, sy, rot, tx, ty in s0..s4)
 FN_MUL_MATRIX = 0x4F1470         # out=x8 = B·A (A=x0, B=x1)
 FN_XFORM_POINT = 0x4F4F40        # out=x0 from in=x1 (vec2) and matrix=x2
+FN_DRAW_SUBMIT = 0x4F5320        # no-lerp path to renderer vfuncs 0x90/0x98/0xA0/0xA8
+SINGLETON_OFF = 0x10D6968        # 0x4F5C40 getter; [ptr+8] is the renderer
 SINF_PLT = 0xA65E80
 COSF_PLT = 0xA65E70
 STRCMP_PLT = 0xA65FB0
@@ -154,17 +156,26 @@ class Harness:
             # Any other PLT entry is unexpected in this harness.
             raise RuntimeError("unexpected PLT call at 0x%X" % off)
 
-    def call(self, off: int, x0=0, x1=0, x2=0, x3=0, timeout=2_000_000):
+    def call(self, off: int, x0=0, x1=0, x2=0, x3=0, x4=0, x5=0, x6=0, x7=0,
+             stack=(), timeout=2_000_000):
         from unicorn.arm64_const import (
             UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3,
+            UC_ARM64_REG_X4, UC_ARM64_REG_X5, UC_ARM64_REG_X6, UC_ARM64_REG_X7,
             UC_ARM64_REG_SP, UC_ARM64_REG_LR, UC_ARM64_REG_PC,
         )
         mu = self.mu
+        sp = STK + 0xF000
+        for i, v in enumerate(stack):
+            mu.mem_write(sp + i * 8, struct.pack("<Q", v & (2 ** 64 - 1)))
         mu.reg_write(UC_ARM64_REG_X0, x0)
         mu.reg_write(UC_ARM64_REG_X1, x1)
         mu.reg_write(UC_ARM64_REG_X2, x2)
         mu.reg_write(UC_ARM64_REG_X3, x3)
-        mu.reg_write(UC_ARM64_REG_SP, STK + 0xF000)
+        mu.reg_write(UC_ARM64_REG_X4, x4)
+        mu.reg_write(UC_ARM64_REG_X5, x5)
+        mu.reg_write(UC_ARM64_REG_X6, x6)
+        mu.reg_write(UC_ARM64_REG_X7, x7)
+        mu.reg_write(UC_ARM64_REG_SP, sp)
         mu.reg_write(UC_ARM64_REG_LR, RET)
         mu.emu_start(G + off, RET, timeout=timeout)
         return mu.reg_read(UC_ARM64_REG_X0)
@@ -195,6 +206,72 @@ class Harness:
         self.mu.reg_write(UC_ARM64_REG_X8, out)
         self.call(FN_MUL_MATRIX, x0=pa, x1=pb)
         return list(struct.unpack("<12f", self.rd(out, 48)))
+
+    def install_renderer_stubs(self):
+        """Bounded vtable at renderer vfuncs 0x90/0x98/0xA0/0xA8; record args.
+
+        Writes the 0x4F5C40 singleton ([G+0x10D6968]+8 = renderer). Stubs
+        only `ret`; they do not emulate NVN, shaders, or a real GPU.
+        """
+        from unicorn.arm64_const import (
+            UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
+            UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
+            UC_ARM64_REG_S0, UC_ARM64_REG_S1, UC_ARM64_REG_S2, UC_ARM64_REG_S3,
+        )
+        RET_INS = b"\xC0\x03\x5F\xD6"
+        self.vfunc_calls = []
+        # One 4-byte `ret` per vfunc, 16-byte aligned in FAKE.
+        stubs = {
+            0x90: FAKE + 0x200,
+            0x98: FAKE + 0x210,
+            0xA0: FAKE + 0x220,
+            0xA8: FAKE + 0x230,
+        }
+        for addr in stubs.values():
+            self.mu.mem_write(addr, RET_INS)
+        vtable = self.alloc(0xB0, 0)
+        for off, addr in stubs.items():
+            self.wq(vtable + off, addr)
+        renderer = self.alloc(0x20, 0)
+        self.wq(renderer, vtable)
+        wrapper = self.alloc(0x10, 0)
+        self.wq(wrapper + 8, renderer)
+        self.wq(G + SINGLETON_OFF, wrapper)
+
+        def _on_stub(uc, addr, size, ud):
+            def s(reg):
+                raw = uc.reg_read(reg) & 0xFFFFFFFF
+                return struct.unpack("<f", struct.pack("<I", raw))[0]
+            rec = {
+                "addr": addr,
+                "vfunc": {v: k for k, v in stubs.items()}.get(addr),
+                "x0": uc.reg_read(UC_ARM64_REG_X0),
+                "x1": uc.reg_read(UC_ARM64_REG_X1),
+                "x2": uc.reg_read(UC_ARM64_REG_X2),
+                "x3": uc.reg_read(UC_ARM64_REG_X3),
+                "x4": uc.reg_read(UC_ARM64_REG_X4),
+                "x5": uc.reg_read(UC_ARM64_REG_X5),
+                "s0": s(UC_ARM64_REG_S0),
+                "s1": s(UC_ARM64_REG_S1),
+                "s2": s(UC_ARM64_REG_S2),
+                "s3": s(UC_ARM64_REG_S3),
+            }
+            self.vfunc_calls.append(rec)
+
+        self.mu.hook_add(self._UC_HOOK_CODE, _on_stub, begin=FAKE + 0x200, end=FAKE + 0x234)
+        return stubs
+
+    def draw_submit(self, holder, rect_index, m0, m1, m2, tex_side=0, w5=0, w6=0, w7=0):
+        """Run 0x4F5320 with a stubbed renderer and return recorded vfunc calls."""
+        if not hasattr(self, "vfunc_calls"):
+            self.install_renderer_stubs()
+        return_calls_before = len(self.vfunc_calls)
+        self.call(
+            FN_DRAW_SUBMIT,
+            x0=holder, x1=rect_index, x2=m0, x3=m1, x4=m2,
+            x5=w5, x6=w6, x7=w7, stack=(tex_side,),
+        )
+        return self.vfunc_calls[return_calls_before:]
 
     def xform_point(self, matrix, x, y):
         """Run 0x4F4F40 and return the transformed (x, y)."""

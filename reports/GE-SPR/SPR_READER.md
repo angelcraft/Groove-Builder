@@ -319,16 +319,16 @@ Abierto:
 - `0x4F1470(A=x0, B=x1, out=x8)` returns B·A (A applied first). Checked natively: mul(T(10,0), R(90°)) sends the origin to (0,10).
 - Part TRS `0x4F4950` is T·R·S: `[c·sx, s·sx, 0, −s·sy, c·sy, 0, 0,0,1, tx, ty, 0]`; all-identity inputs fall back to `0x4F1320`. Host `part_matrix()` is cross-checked natively in `test_native_part_matrix_matches_host`.
 - Pivot (`0x4F86A0`): the centre of the atlas rect (half-extents); (tx, ty) places that centre. Inverse: subtract t, rotate −rot, divide by s.
-- World composition (`0x4F6EE0`): mgr+0x2878 root → obj+0x128 → obj+0x130 → local obj+8 (`0x4FE2E0`, dirty/mask) → obj+0x138 → obj+0x88.
+- World composition (`0x4F6EE0`): root mgr+0x2878, then slots/local with mixed operand order (see t186u). Operand order is not a uniform left-fold.
 - Frequency: dt is a fixed 1.0 per step. Present `0x511130` → `0xA62910` with interval `1 & ~(flags>>2)` (normally 1 = vsync); the window builder also sets interval 1 (`0xA64F10`). There is no 60/1/60 constant and no accumulator, so it runs one step per presented frame and slows down rather than skipping frames. The virtual-dispatch link from the main loop was not fully traced.
 
 ## Jump composition (t184u)
 
 Full per-key traces (sanitized, no pixels) are in `JUMP_SANITIZED.json` → `jump_composition`. Host helpers: `mul_matrix`, `compose_world`, `world_quad`, `uv_atlas`. Native cross-check: `test_native_mul_and_world_quads_match_host`.
 
-- **Actors.** Three links named Jump, all flags 0: 18 starts the dummy property chain 70→69 (loop); 52 and 53 are duplicate starts of the visible pose chain 83→81→82 (loop). Body and limbs are not on separate channels; they coexist in the same group.
-- **Visible sequence.** 83 (12, group 55, 4 layers) → 81 (8, groups 53/54/53, 5 layers) → 82 (18, eight keys over groups 52–54, then loop). Group 55 already includes the body: draw order 0=rect 47 (113×80), 1=rect 38 (186×111), 2=rect 37 (278×298 body), 3=rect 46 (74×84). Groups 51–54 add rect 49 last (117×117 at the origin, scale 2.7707×0.3609, w6=1, w8=100 — likely a shadow with alpha 100/255). A blank body is not a missing part in group 55.
-- **Draw order.** Layers are listed in group sprite order (index 0 first). A reverse walk was not found; do not reverse without evidence.
+- **Actors.** Three links named Jump, all flags 0: 18 starts the dummy property chain 70→69 (loop); 52 and 53 both start the visible pose chain 83→81→82 (loop). They are not treated as duplicates until their real RING actors are identified. Body and limbs are not on separate channels; they coexist in the same group.
+- **Visible sequence.** 83 (12, group 55, 4 layers) → 81 (8, groups 53/54/53, 5 layers) → 82 (18, eight keys over groups 52–54, then loop). Group 55 already includes the body. File/catalog order is 0=rect 47 (113×80), 1=rect 38 (186×111), 2=rect 37 (278×298 body), 3=rect 46 (74×84). Official submit order inside a group is last-to-first (t186u): 46, 37, 38, 47. Groups 51–54 add rect 49 last in the file list (117×117 at the origin, scale 2.7707×0.3609, w6=1, w8=100 — likely a shadow with alpha 100/255). A blank body is not a missing part in group 55.
+- **Draw order.** Catalog layers stay in group file order (index 0 first). Official submit (t186u, `0x5001C0`) walks count−1..0 and calls `0x4FE5F0` → `0x4F5440` after each sprite's children. For group 55 that is 46, 37, 38, 47. If later submits overpaint, mid rect 38 is in front of body 37 (the opposite of file-order first=back).
 - **World chain.** Under identity root/parents/local-node (mgr+0x2878, obj+0x128/0x130/0x8/0x138/0x88), world = part T·R·S. Runtime parent pointers were not reconstructed (no live scene). Native 0x4F1470 / 0x4F4F40 match the host multiply and corner transforms, including the Jump pose values.
 - **Quad.** Corners are ±(w/2, h/2) around the part origin (order BL, BR, TR, TL). No global Y flip of (tx, ty) or of those corners. Unrotated, the body edge of group 55 sits at ty−h/2 ≈ 42 and meets the limb centres.
 - **UV.** Atlas (x, y, w, h) as stored (Y+ down) is passed to vfunc 0xA8 by `0x4F5320` / `0x4F5440` with no CPU V flip. Dummy rects (x+w < 0) are skipped. A secondary UV matrix at the runtime object (+0x288, setup at `0x4FF6C4`) adds translation (cx, −cy) of the atlas centre only — the only official Y negation found. Do not apply a global Y flip to world positions without further evidence.
@@ -344,18 +344,84 @@ Sanitized catalog: `reports/GE-SPR/HOOP_SANITIZED.json`. Groups are stored once 
 
 28 named clips, 82 links. `type_00/bg.spr` is empty of clips (one dummy rect). `type_01/bg.spr` has no named links (one unused sprite).
 
-- **Jump:** link 18 = dummy 70→69 (also used by Touch link 19). Links 52 and 53 start the visible 83→81→82 loop.
+- **Jump:** link 18 = dummy 70→69 (also used by Touch link 19). Links 52 and 53 both start the visible 83→81→82 loop; their RING actors are not yet resolved, so they are not deduplicated.
 - **Hit:** visible 84→81→82 (lands on the same 81→82 loop as Jump), plus tracks 102→96, 117→116, 119, 123.
 - **Touch:** visible 85→81→82, plus 103→96, 120, 124, and the shared dummy 70→69.
 - **Pa–Po:** two shared pose chains, 76→75 and 79→78, each with several duplicate start links (multiple actors), plus a 9x→96 track per letter.
 - **FlyStart / FlyEnd / FlyPass / SetupFly / Burst:** hoop-flight clips. FlyEnd 90→87→81→82 also rejoins the landing loop.
 - **Reset, ScreenIn/Out, MaskStep/Open, ZoomIn/Out, BgStep, BgTutorial, Night/Black/SleepMode, CastMask, Remix8/16:** camera, mask, background and mode tracks. Several are one-key / one-shot.
 
-Painter order remains group list order (index 0 first). Dummy rects (x+w < 0) are skipped by `0x4F5320`. 74 groups used by the named clips are traced in the catalog.
+Catalog layers remain in group file order (index 0 first). Official intra-group submit is last-to-first (t186u). Dummy rects (x+w < 0) are skipped by `0x4F5320`. 74 groups used by the named clips are traced in the catalog.
 
 ### Runtime parents (static; no live Unicorn scene)
 
-- **mgr+0x2878** is a transform *node* (same family as obj+8 / obj+0x88), not a parent-object pointer. Init `0x4F6128` → `0x4FE160`. Scene copy `0x12B35C` writes a matrix into it via `0x4F12F0` (also mgr+0x2868). World compose reads it at `0x4F7068` → `0x4FE2E0`. **Proven.**
-- **obj+0x128 / +0x130 / +0x138** are a 3-slot pointer array; slot *i* is at `obj+0x128+i*8`. The SPR ctor `0x4F5D80` zeroes all three and inits the local nodes at +8 and +0x88. Setter `0x4F5F40(obj, index, ptr)` is the only official store. Its only `BL` caller is `0x23C444`, which sets index 2 (obj+0x138) to scene+0x3BA4 in a setup that also names `D3M_S_FRONT_S` — not identified as the RING constructor. `0x4F6EE0` uses a non-null slot as a matrix (slot 0 as B, slots 1 and 2 as A) and skips NULLs. **Layout and usage proven; Hoop slot values are not (hypothesis: they stay NULL unless a RING-specific path writes them).**
+- **mgr+0x2878** is a transform *node* (same family as obj+8 / obj+0x88), not a parent-object pointer. Init `0x4F6128` → `0x4FE160`. World compose reads it at `0x4F7068` → `0x4FE2E0`. `0x12B35C` copies 16 bytes via `0x4F12F0` into mgr+0x2868 (color vec4, see t186u) and into the first 16 bytes of this node (scale+rot prefix). **Node identity proven; 0x2868 is not a view/projection matrix.**
+- **obj+0x128 / +0x130 / +0x138** are a 3-slot pointer array; slot *i* is at `obj+0x128+i*8`. The SPR ctor `0x4F5D80` zeroes all three and inits the local nodes at +8 and +0x88. Setter `0x4F5F40(obj, index, ptr)` is the official store; the only `add + sxtw#3 + str #0x128` site is that setter itself, and its only `BL` caller is `0x23C444` (index 2 → scene+0x3BA4, naming `D3M_S_FRONT_S`, not identified as RING). Other store paths (inlined constant-index STR, function pointers) are not fully closed, so Hoop slot values must not be inferred as NULL only from the missing BL. `0x4F6EE0` uses a non-null slot as a raw 0x34 matrix with mixed operand order (t186u). **Layout and usage proven; Hoop slot values are not proven.**
 - **obj+0xA8** is the head of a 0x38-byte child-node list: +0 id (matches rec20.ref0), +8 child object, +0x10/+0x18 links, +0x30 flags. `0x4FBDC0` looks up or inserts id=ref0 when rec20 is `(ref0≥0, ref1<0)`. `0x4FC220` registers a real child pointer and prepends the node (also linked from child+0xB0). Jump’s `(20,-1)` uses this id-20 lookup. **List mechanics proven; which Hoop object occupies id 20 at runtime is hypothesis.**
 - A full scene was not built in the Unicorn harness from game init (SDK / vi / nvn surface). Parent conclusions are static.
+
+
+## Native render pipeline, camera, depth and layers (t186u)
+
+Scope from PR #10 comment 7286314928: static / emulation only; no new physical probe (phase-2 RAM-only is installed for stack measurement and was not modified). Sanitized notes also in `RENDER_SANITIZED.json`. Host helper `compose_world_slots` matches the official 0x4F6EE0 operand order. A minimal draw harness stubs renderer vfuncs 0x90/0x98/0xA0/0xA8 and records 0x4F5320 arguments (`test_native_draw_submit_records_atlas_rect`). 20/20 harness tests pass with the retail image; 15 pass and 5 skip without it.
+
+### 0x4F6EE0 operand order (proven)
+
+`0x4F4FE0(out, A, B)` writes B·A, same as `0x4F1470`. Official walk:
+
+1. `W := rebuild(mgr+0x2878)` via `0x4FE2E0`
+2. if slot0 (obj+0x128): `W := slot0 · W` — slot0 applied *after* (`0x4F4FE0(out=W, A=W, B=slot0)`)
+3. if slot1 (obj+0x130): `W := W · slot1` — slot1 applied *first* (`A=slot1, B=W`)
+4. `W := W · rebuild(obj+8)` — local node first
+5. if slot2 (obj+0x138): `W := W · slot2` — slot2 applied first
+6. `W := rebuild(obj+0x88) · W` — +0x88 applied after
+
+A uniform left-fold matches slot0 and +0x88 only. Non-identity rotation on slot0 vs slot1 moves the origin to (0,10) vs (10,0) respectively; host and native `0x4F1470` agree (`test_slot_operand_order_differs`, `test_native_slot_order_matches_host`). At the `0x23C444` site, `0x4F17A0` builds a raw 0x34 translation matrix, so those slot pointers are matrices, not objects.
+
+### Color vs camera (proven / open)
+
+- **mgr+0x2858 and mgr+0x2868 are vec4 color/modulate blocks, not view or projection matrices.** Init `0x4F12C0`. `0x4F12F0` copies 16 bytes. `0x4F22D0(out, A, B)` writes a lerp/modulate of A by B; `0x4F24E0` further combines with obj+0xE0 (ctor (1,1,1,1)) and obj+0xF0 (ctor (0,0,0,0)). Flag obj+0x124 bit0, if set, skips the manager colors and uses the object vecs only.
+- RING draw `0x1322E0` copies a vec4 into **obj+0xE0** via `0x4F5EA0` (not a camera write), then calls `0x4F71A0` on scene+0xF28 (the SPR manager). **Proven.**
+- **mgr+0x2878 remains the world-chain root transform node.** `0x12B35C` also copies 16 bytes onto its scale+rot prefix. A 2D/3D view-projection matrix for sprites was not found in this manager block; it is likely inside renderer vfunc 0xA8 or a separate camera object. **Open.**
+
+### Draw path to vfunc 0xA8 (proven through the call; implementation open)
+
+Frame drawer `0x4F71A0` (called from RING `0x1322E4` among others): two banks of up to 32 objects, stride 0x140. Visible if obj+0x114==1. Sort key is the float at obj+0x78; insertion uses links +0x98/+0xA0 (lower key first). The first bank walks that z-sorted list and calls `0x4FE400` → `0x500600` when obj+0x311 bit0 is clear; the second bank at mgr+0x158 has no that sorted walk. Blend/state words obj+0x118 / +0x11C / +0x120 (ctor 4, 4, 0x16) fall back to mgr+0x28D0 / +0x28D4 / +0x28D8 when they equal those sentinels. `0x4FE350` installs a per-object draw-context vtable at `0xD56918`.
+
+Actor path: `0x500600` → `0x4FFF30` / `0x4FFD20` (child list at +0xA8, forward via +0x18) → `0x5000D0` sprite walk → context vfunc +0x20 = `0x4FE5F0` → `0x4F5440` (lerp) / `0x4F5320` (no-lerp).
+
+`0x4F5320` uses singleton getter `0x4F5C40` (global `0x10D6968`, renderer at [ptr+8]) and calls renderer vfuncs 0x90, 0x98, 0xA0 with three pointers (per-sprite record +0xF4, +0x168, +0x178 from the 0x4FE5F0 site), then **vfunc 0xA8** with texture id (holder+0x10), three mapped state words, a side pointer, and atlas **x, y, w, h as floats** (`ldp` + `scvtf` of the stored ints, no CPU V flip). Dummy rects (x+w < 0) return before the vfuncs. The Unicorn stub harness records exactly that on a synthetic rect (10,10,20,20) and skips the dummy sentinel.
+
+The 0xA8 implementation, shader, uniforms, vertex winding, and NVN bind/draw are not in the SPR module. NVN symbols (`nvnBlendStateSetBlendFunc`, `nvnDepthStencilStateSetDepthTestEnable`, `nvnCommandBufferDrawArrays` / `DrawElements`) exist in the binary but are not called directly from `0x4F5320` / `0x4F5440` / `0x4FE5F0`. **Hypothesis:** they live behind the renderer vtable.
+
+Mapped state tables at `0xAE87D4` / `0xAE87E8` / `0xAE87F4` and a byte table at `0xAE8850` are used by `0x5006E0` / `0x500700` / `0x500720` / `0x500740` from `0x4FF534` (sprite property bytes → words stored at the draw record +0x188/+0x18C/+0x190, then passed to 0xA8). Semantic mapping to NVN blend/depth enums is not proven.
+
+### Intra-group painter order (proven submit order; overpaint hypothesis)
+
+`0x5001C0` starts at sprite count−1 and decrements (stride 0x3C). After children and a mask test, it calls vfunc +0x20 (`0x4FE5F0`) which immediately submits via `0x4F5440`. File/catalog order for group 55 is 47, 38, 37, 46; **official submit order is 46, 37, 38, 47**. If later submits overpaint (no GPU depth test found on this path), mid rect 38 is in front of body 37. That is the leading explanation for Visual seeing rect37 intact and rect38 occluded under file-order first=back. Visual should adopt last-to-first as the official submit order; do not treat file order as official painter order.
+
+GPU depth test vs painter-only at the NVN/shader level is still **open**. Object-level sort by +0x78 across the 32-object bank is **proven**. Child walks in `0x4FFD20` also *filter* on +0x78 versus 0 (not a reorder of sprites inside a group).
+
+### Camera tracks (property clips; hook open)
+
+Reset, ZoomIn/Out and ScreenIn/Out in type_00/main.spr are **dummy-only** (not drawn by `0x4F5320`). Sanitized TRS:
+
+- Reset: channel 122, 1 key, group 24, duration 1, identity dummy.
+- ZoomIn: channel 6, groups 3→4, durations 250 then 1. Group 3 is identity dummies; group 4 has a dummy at scale **2.1282**, translation **(1120, 230)**.
+- ZoomOut: channel 7, groups 4→3, durations 68 then 1 (the reverse).
+- ScreenOut: channel 67, group 71, dummy at **(1500, −2000)**.
+- ScreenIn: channels 68→66, groups 71 then 70 (to the origin), durations 300 then 1.
+
+These are consistent with camera/view property tracks, but the hook that would copy them into mgr+0x2878 or a projection matrix was not found. MaskStep/Open and CastMask have real (drawn) layers; BgStep/BgTutorial have real background layers; `type_00/bg.spr` is empty of named clips, so backgrounds live in main.spr.
+
+### Layer composition (partial)
+
+Two 32-object banks in `0x4F71A0` (mgr+0x38 z-sorted, mgr+0x158 unsorted) are the official cross-object passes. Mapping of those banks to named clips (bg vs main, masks vs characters) is not closed. Masks are ordinary drawn SPR groups, not a separate hardware mask path found here.
+
+### Links 52 and 53
+
+Both start channel 83. They may be two placed actors. Not deduplicated.
+
+### What was not done
+
+No new physical probe and no change to the installed phase-2 RAM-only probe. If a runtime capture is later needed (live parent slots, 0xA8 shader/uniforms, view-projection, depth test), propose a separate protocol after restoration, with authorization.
