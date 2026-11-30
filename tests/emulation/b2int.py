@@ -222,6 +222,19 @@ def sd_tree(kind, v0=True):
         open(os.path.join(d, f"{ROOT}/stages/multi/FORCE"), "wb").write(b"")
     return d
 STACK_SAMPLES = []
+# GE-152 t177u: cue functions the charts call (engine/src/cuefns.hpp); hits counted while ticking (end-to-end A/B play).
+CUE_OFFS = sorted({int(o, 16) for o in re.findall(r"\{\d+, (0x[0-9A-Fa-f]+), 0x", (Path(__file__).resolve().parents[2] / "engine/src/cuefns.hpp").read_text())})
+CUE_EXPECT = {"A": {0x217960: 2}, "B": {0x1B8DB0: 2}}   # GE-155 diag packages: A = 2x RING.hoop, B = 2x KAERU.frog3
+_CUESET = set(CUE_OFFS)
+def cue_counter(env):   # every call into a chart cue function since the last reset (harness call log: stubbed/unlisted/real-pre)
+    return collections.Counter(c[2] for c in env.h.calls[env.h.cue_mark:] if isinstance(c[2], int) and c[2] in _CUESET)
+def cue_reset(env): env.h.cue_mark = len(env.h.calls)
+def cue_hits(env): return {hex(k): v for k, v in sorted(cue_counter(env).items())}
+def cue_args(env):   # (fn, scene is the modelled scene of a hosted slot, a0..a3) for every cue call since the reset
+    sc = set(env.h.scenes.values())
+    return [(hex(c[2]), c[3][0] in sc, [(x & 0xffffffff) - ((x & 0x80000000) << 1) for x in (c[3][2], c[3][3], c[3][4], c[3][5])])
+            for c in env.h.calls[env.h.cue_mark:] if isinstance(c[2], int) and c[2] in _CUESET]
+def cues_ok(env, slot, n=1): return dict(cue_counter(env)) == {k: v * n for k, v in CUE_EXPECT[slot].items()}
 class Env:
     def __init__(s, kind, v0=True, cur_thread=True, ret_scene=RET_SCENE):
         s.kind = kind
@@ -230,6 +243,12 @@ class Env:
         if peaks is not None: STACK_SAMPLES.append(peaks)
         S = s.S = Sched(h, peaks); h.phase = "build"
         s.code = X.install_code(h)
+        h.cue_mark = 0
+        # REMIX_21 getScenePtr(stage, slot) 0x4D9EA0 was unlisted (returned 0), so every chart cue was skipped
+        # (callsSkipped) and no cue function ever ran in emulation. Model it as a per-slot scene object; the cue
+        # functions themselves stay at the game boundary (recorded with their arguments, return 0).
+        h.scenes = {}
+        h.stubs[0x4D9EA0] = lambda hh: hh.scenes.setdefault(hh._args()[1] & 0xffffffff, hh.alloc(0x400))
         h.appends = collections.Counter()
         h.pre[X.APPEND] = lambda hh, a: (hh.appends.update([hh.phase.split(":")[0]]), None)[1]
         s.m = Mod(h, S, sd_tree(kind, v0), cur_thread); h.m = s.m
@@ -443,6 +462,9 @@ def v0_session(slot, mode, k=3):
     else: env.tick(b, k)
     st["mrun"] = {k2: mrun_field(env, i) for i, k2 in enumerate(("started", "gameplayStarted", "reachedEnd", "finished", "stopped"))}
     st["exits"] = list(h.exits); st["seq_next"] = h.ri(b["seq"] + 0x18); st["retry_flag"] = h.ri(env.flags) != b["flags0"]
+    st["cues"] = cue_hits(env); st["cues_ok"] = cues_ok(env, slot)
+    st["cue_args"] = cue_args(env)
+    st["mrun_counts"] = {nm: (h.ri(m.g("5gMRunE.%d" % i)) & 0xffffffff if (N + "5gMRunE.%d" % i) in m.sym else None) for i, nm in ((7, "calls"), (8, "callsSkipped"))}
     st["teardown"] = env.destroy(b); st["b2_after"] = m.b2()
     st["cursor"] = map_back(env, mp)
     st["v0_log"] = [l for l in (m.sdlog() + m.log()).splitlines() if "v0:" in l or "B2 barrier" in l or "exit:" in l][-8:]
@@ -660,7 +682,7 @@ def v0_retry(slot, retries=1, final="finish", late=False, recognized=True, k=2):
     if not recognized:
         env.tick(b, 4); st["refused_exits"] = list(h.exits); st["init_gameplay_calls"] = st.get("igc", 0)
         st["final_mrun_started"] = mrun_field(env, 0)
-    elif final == "finish": st["ticks"] = env.run_to_finish(b, "5gMRunE")
+    elif final == "finish": cue_reset(env); st["ticks"] = env.run_to_finish(b, "5gMRunE"); st["final_cues"] = cue_hits(env); st["final_cues_ok"] = cues_ok(env, slot)
     else: env.tick(b, k)
     st["mrun"] = {k2: mrun_field(env, i) for i, k2 in enumerate(("started", "gameplayStarted", "reachedEnd", "finished", "stopped"))}
     st["exits"] = list(h.exits); st["seq_next"] = h.ri(b["seq"] + 0x18)
@@ -744,7 +766,8 @@ def v0_aba():
         h.exits.clear(); n = len(confirm(env, mp, slot)); run = {"slot": slot, "launches": n}
         if n:
             h.call(MAP_DTOR, mp); b = env.build(); run["diverted"] = h.rq(m.g("11gMultiStageE")) == b["stage"]
-            run["ticks"] = env.run_to_finish(b, "5gMRunE"); run["teardown_ok"] = ok_teardown(env.destroy(b))
+            cue_reset(env); run["ticks"] = env.run_to_finish(b, "5gMRunE"); run["cues"] = cue_hits(env); run["cues_ok"] = cues_ok(env, slot)
+            run["teardown_ok"] = ok_teardown(env.destroy(b))
             map_back(env, mp); run["phase_after_return"] = env.phase_after_return
         st["runs"].append(run)
     files1 = m.sd.files()
@@ -810,6 +833,7 @@ for slot in ("A", "B"):
             check(r["v0_bound"], t + ": V0 backend not bound")
             check(r["launches"] == 1 and r["diverted"] and r["multiV0"] == 1 and r["b2_after_ctor"]["active"] == 1, t + ": custom stage not constructed through Execution/H-open")
             if mode == "finish": check(r["mrun"]["finished"] == 1 and any(e[1] == 1 for e in r["exits"]) and r["seq_next"] == RET_SCENE and not r["retry_flag"], t + ": finish/exit")
+            if mode == "finish": check(r["cues_ok"] and all(x[1] for x in r["cue_args"]) and r["mrun_counts"]["callsSkipped"] == 0, t + ": chart cues not executed as packaged " + str((r["cues"], r["cue_args"], r["mrun_counts"])))
             check(ok_teardown(r["teardown"]) and r["b2_after"]["active"] == 0, t + ": teardown")
             check(tuple(r["cursor"][:3]) == SLOTS[slot], t + ": cursor not restored " + str(r["cursor"]))
             check(r["sd_changed"] == [] and r["custom_saves"] == [], t + ": SD mutated without accredited sync " + str(r["sd_changed"]))
@@ -829,6 +853,7 @@ def chk_retry(r, n, final):
         if "late_appended" in a: check(a["late_appended"] == 0 and a["late_threads_delta"] == 0, t + ": late spawn appended")
     check(len(r["construct_ids"]) == n + 1 and len(set(r["construct_ids"])) == 1, t + ": constructed ids " + str(r["construct_ids"]))
     if final == "finish": check(r["mrun"]["finished"] == 1 and r["seq_next"] == RET_SCENE, t + ": final finish/exit")
+    if final == "finish": check(r.get("final_cues_ok"), t + ": final attempt did not play the packaged chart " + str(r.get("final_cues")))
     check(ok_teardown(r["teardown"]) and r["b2_after"]["active"] == 0, t + ": final teardown")
     check(r["sd_changed"] == [] and r["blob_changed"] == [], t + ": SD/blob changed")
     check(r["v0_phase_after_map_return"] == (6 if DIAG else 4), t + ": H9 not Pending after map return")
@@ -870,8 +895,9 @@ for slot in ("A", "B"):
 r = case("V0/A->B->A same boot (audit)", v0_aba)
 if "error" not in r:
     vol = DIAG
-    if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
+    if vol: check(all(x["launches"] == 1 and x["diverted"] and x["teardown_ok"] and x["phase_after_return"] == 6 and x["cues_ok"] for x in r["runs"]) and len(r["construct_ids"]) == 3, r["tag"] + ": volatile A->B->A " + str(r["runs"]))
     else: check(r["runs"][0]["phase_after_return"] == 4 and r["runs"][1]["launches"] == 0 and r["runs"][2]["launches"] == 0, r["tag"] + ": persistent profile must keep the Pending session " + str(r["runs"]))
+    check(r["runs"][0].get("cues_ok"), r["tag"] + ": first run did not play the packaged chart " + str(r["runs"][0]))
     check(r["sd_changed"] == [] and r["faults"] == 0 and r["breaks"] == 0, r["tag"] + ": SD/faults/breaks " + str({k: r[k] for k in ("sd_changed", "faults", "breaks")}))
 # foreign-module interactions (GE-152 t172u)
 r = case("Foreign/InitGameplay from another module outside session (Orochi R20)", foreign_initgameplay)

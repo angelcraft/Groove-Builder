@@ -518,3 +518,16 @@ de no adopción legacy con FORCE y el recorrido V0 Retry/A→B→A. Para cotejar
 picos por hilo con procedencia y callees modelados; no sumarlos como cota.
 La seguridad física sigue dependiendo de exclusión/publicación durante init y
 de la pila total por hilo. No se ha creado un ZIP instalable.
+
+### Auditoría Grok de 1e74549 + 3a55df7 (2026-11-30)
+
+Informe: reports/AUDIT/PR9_1e74549_3a55df7.md. Ambos commits son correctos y coherentes con los
+invariantes. Hallazgo: el harness T10 no modelaba getScenePtr (0x4D9EA0), así que los cues V0 se
+descartaban (calls=0, callsSkipped=2) y los 66/66 anteriores no probaban la reproducción de la
+carta. Corregido en tests/emulation/b2int.py. Ahora se exigen los cues exactos (A hoop ×2,
+B frog3 ×2), con la escena del slot y callsSkipped=0, en finish, Retry y A→B→A.
+
+Resultados en 3a55df7 con B2INT_STACK=1: AB-only 28/28, volátil 66/66, persistente 66/66.
+Picos de SP: principal 11,8 KB (volátil/AB) y 13,3 KB (persistente); worker 10,3/11,9 KB, sin los
+marcos SDK. Pendiente: comprobación estática del plan de 39 sitios en el ELF real AB, cota de pila
+con los marcos SDK reales, y la prueba física (no autorizada; copia JKSV previa).
