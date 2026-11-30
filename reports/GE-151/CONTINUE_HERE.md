@@ -464,3 +464,30 @@ Ver OBSERVE_ONLY_INVENTORY_VERDICT.md.
 - Destino propuesto: sustitución temporal de subsdk4 con copia de seguridad y hash.
 - Observador esperado: status 4, o 3/6/0x514d70 si el Recorder se inicializa antes (check_observe_recorder.py).
 - Sin autorización de instalación ni pruebas físicas.
+
+### Primera lectura física y reducción de pila de B2
+
+GE-154 recibió evidencia del propietario en #9 comentario 7266847120.
+Switch OLED: version=1, status=4, checked=93, mismatches=0, first_mismatch=0,
+ELF y NSO del observador coincidentes. Falta confirmar restauración de subsdk4,
+cotejo de ExeFS/IPS/groove y control de arranque; no se solicita otra lectura.
+
+Motor activo: B2 compacta la lista privada de trabajadores y conserva sólo el
+estado validado y la presencia del handle para cada candidato. Mantiene el
+orden cancelación → fence → señales → joins → nueva lectura de la lista.
+Rechaza una ronda que superaría la capacidad acumulada antes de tocar trabajadores.
+El marco local del punto de entrada enlazado groove_b2_destroy_pending pasa de
+2752 a 1600 bytes en el perfil volátil ARM64. La prueba host ASan/UBSan incluye
+nodos terminados intercalados y dos nuevos trabajadores aparecidos al hacer join.
+No incluye en la medida local los callees del juego ni Horizon.
+
+hkMain deja de instalar grupos dependientes si installB2 falla. En Unicorn,
+tools/check_b2_install_stop_arm64.py ejecuta el ELF final con las firmas
+sintéticas correctas salvo destroyPending. Verifica llegada al rechazo B2,
+retorno, cero llamadas de instalación y cero escrituras en main. El mismo test
+detecta la continuación indebida con el ELF anterior al retorno temprano.
+No revierte un prefijo instalado ni resuelve una excepción durante publicación.
+
+Build ARM64 volátil ELF/NSO verificado; check_v0_arm64 pasó. Pendiente T10
+privado sobre la revisión nueva, pila transitiva y exclusión/publicación.
+Los 66/66 por perfil de Grokki preceden a este cambio. Sin paquete activo.

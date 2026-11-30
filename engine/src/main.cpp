@@ -2435,6 +2435,7 @@ extern "C" void hkMain() {
     // only diverts a stage when all three are in place (gActive).
     // B2 owner boundary first: no custom stage can be diverted without it (rev3 §3, GE-154 7241433453).
     gB2Installed = installB2(main);
+    if (!gB2Installed) return;  // No dependent group can safely start after a failed owner barrier install.
     bool h3 = dtorHook.installAtOffset(main, oDtor).succeeded();
     bool h2 = h3 && workerHook.installAtOffset(main, oWorker).succeeded();
     bool h1 = h2 && ht2CtorHook.installAtOffset(main, oHt2Ctor).succeeded();

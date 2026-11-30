@@ -123,7 +123,7 @@ inline Report barrier(Env& env, const Session& s, uintptr_t runner) {
     r.listed = nlist;
     for (unsigned i = 0; i < nlist; ++i) { uint32_t st = 0; if (env.rd32(list[i] + thState, st) && st < 4) r.before[st]++; }
     for (;;) {
-        uintptr_t kids[kMaxThreads]; uint32_t state[kMaxThreads]; uint64_t handle[kMaxThreads]; unsigned n = 0;
+        uint8_t state[kMaxThreads]; bool hasHandle[kMaxThreads]; unsigned n = 0;
         if (!walk(env, runner, list, nlist, &why)) { r.why = why; return r; }
         for (unsigned i = 0; i < nlist; ++i) {
             uintptr_t t = list[i]; bool known = false;
@@ -132,24 +132,27 @@ inline Report barrier(Env& env, const Session& s, uintptr_t runner) {
             if (!env.rd32(t + thState, st) || !env.rd64(t + thHandle, h)) { r.why = "thread: unreadable"; return r; }
             if (st > 3) { r.why = "thread: state out of range"; return r; }
             if (known || st == 3) continue;
-            if (n >= kMaxThreads) { r.why = "barrier: MAX"; return r; }
-            kids[n] = t; state[n] = st; handle[n] = h; n++;
+            // Compact this private snapshot in place. n <= i, so later entries remain intact.
+            list[n] = t;
+            state[n] = static_cast<uint8_t>(st);  // validated above
+            hasHandle[n] = h != 0;
+            ++n;
         }
         if (n == 0) break;                                                      // fixed point
         if (r.rounds == kCap) { r.why = "barrier: no fixed point after cap rounds"; return r; }  // never start cap+1
+        if (n > kMaxThreads - nseen) { r.why = "barrier: MAX (seen)"; return r; }
         r.perRound[r.rounds++] = n;
         for (unsigned i = 0; i < n; ++i)                                        // incoherent with 0x514E00
-            if ((state[i] == 0 && handle[i]) || (state[i] == 1 && !handle[i])) { r.why = "thread: state/handle incoherent"; return r; }
+            if ((state[i] == 0 && hasHandle[i]) || (state[i] == 1 && !hasHandle[i])) { r.why = "thread: state/handle incoherent"; return r; }
         for (unsigned i = 0; i < n; ++i)                                        // 1) publish cancellation
-            if ((state[i] == 0 || state[i] == 1) && !env.wr32(kids[i] + thState, 2)) { r.why = "thread: state write"; return r; }
+            if ((state[i] == 0 || state[i] == 1) && !env.wr32(list[i] + thState, 2)) { r.why = "thread: state write"; return r; }
         env.fence();                                                            // state=2 visible before any signal
         for (unsigned i = 0; i < n; ++i)                                        // 2) wake every OS thread first
-            if (handle[i]) env.signal(kids[i] + thResume);
+            if (hasHandle[i]) env.signal(list[i] + thResume);
         for (unsigned i = 0; i < n; ++i) {                                      // 3) join (native wait+destroy)
             if (!onMainThread(env, s, runner, &why)) { r.why = why; return r; }
-            if (handle[i]) env.join(kids[i] + thWrap);
-            if (nseen >= kMaxThreads) { r.why = "barrier: MAX (seen)"; return r; }
-            seen[nseen++] = kids[i];
+            if (hasHandle[i]) env.join(list[i] + thWrap);
+            seen[nseen++] = list[i];
         }
     }
     // Postcondition, evaluated only after every join: no thread can still run.

@@ -85,6 +85,9 @@ int main() {
       Report r = bar(w); assert(!r.ok && w.joins == 0); }
     { World w; for (unsigned i = 0; i < kMaxThreads + 1; i++) w.thread(1, true); Report r = bar(w); assert(!r.ok && w.joins == 0); }
     { World w; for (unsigned i = 0; i < kMaxThreads; i++) w.thread(1, true); Report r = bar(w); assert(r.ok && w.joins == kMaxThreads); }
+    { World w; w.thread(3, false); w.thread(1, true); w.thread(3, false); w.thread(1, true);
+      w.appendOnJoin = 2; Report r = bar(w);
+      assert(r.ok && r.rounds == 2 && r.after[3] == 2 && r.after[2] == 4 && w.joins == 4 && w.signals == 4); }
     { World w; w.thread(7, true); Report r = bar(w); assert(!r.ok && w.signals == 0); }
     { World w; w.thread(0, true); Report r = bar(w); assert(!r.ok && !std::strcmp(r.why, "thread: state/handle incoherent") && w.signals == 0); }
     { World w; w.thread(1, false); Report r = bar(w); assert(!r.ok && w.signals == 0); }
