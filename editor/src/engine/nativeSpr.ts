@@ -3,7 +3,10 @@ export interface SprPart {
   rect: number[]; transform: number[]; words: number[];
 }
 export interface SprKey { duration: number; parts: SprPart[] }
-export interface SprChannel { next: number; keys: SprKey[] }
+export interface SprChildReference {
+  ref0: number; ref1: number; count: number; reserved: number; mode: number;
+}
+export interface SprChannel { next: number; keys: SprKey[]; children?: SprChildReference[] }
 export interface NativeSpr { names: string[]; links: number[][]; channels: SprChannel[] }
 
 export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
@@ -43,8 +46,14 @@ export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
     if (!groups[i(p)] || f(p+4) < 0) throw Error('Invalid SPR keyframe');
     return {duration: f(p+4), parts: groups[i(p)]};
   });
+  const children = table(4, u(20), 20).map(p => {
+    const reference = {ref0:i(p), ref1:i(p+4), count:i(p+8), reserved:i(p+12), mode:i(p+16)};
+    if (reference.count < 0 || reference.count > 65536) throw Error('Invalid SPR child instance count');
+    return reference;
+  });
   const channels = table(6, u(28), 112).map(p => ({
     next: i(p+20), keys: span(keys, i(p), i(p+4)),
+    children: span(children, i(p+8), i(p+12)),
   }));
   if (channels.some(c => c.next < -1 || c.next >= channels.length)) throw Error('Invalid next channel');
   const names = table(21, u(44), 2).map(p => {
@@ -58,6 +67,25 @@ export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
   const links = table(5, u(24), 12).map(p => [u(p), u(p+4), u(p+8)]);
   if (links.some(l => l[0] >= names.length || l[1] >= channels.length)) throw Error('Invalid SPR name link');
   return {names, links, channels};
+}
+
+// PR #10 b69f8a0: these are object references, not geometric sprite parents.
+// Runtime name/baked tables must be supplied by the caller once resolved.
+export type SprChildTarget =
+  | {kind: 'none'}
+  | {kind: 'local-node'; id: number; count: number}
+  | {kind: 'same-object'; index: number; count: number}
+  | {kind: 'named-object' | 'baked-object'; index: number; count: number}
+  | {kind: 'unresolved'; reference: SprChildReference};
+
+export function resolveSprChild(reference: SprChildReference): SprChildTarget {
+  const {ref0, ref1, count, mode} = reference;
+  if (ref0 < 0 && ref1 < 0) return {kind:'none'};
+  if (ref0 >= 0 && ref1 < 0) return {kind:'local-node', id:ref0, count};
+  if (mode === 0) return {kind:'same-object', index:ref1, count};
+  if (mode === 1) return {kind:'named-object', index:ref1, count};
+  if (mode === 2) return {kind:'baked-object', index:ref1, count};
+  return {kind:'unresolved', reference};
 }
 
 export function sampleNativeSpr(spr: NativeSpr, name: string, time: number) {

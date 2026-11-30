@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseNativeSpr, sampleNativeSpr, type NativeSpr } from '../src/engine/nativeSpr.ts';
+import { parseNativeSpr, sampleNativeSpr, resolveSprChild, type NativeSpr } from '../src/engine/nativeSpr.ts';
+
+test('SPR object reference hierarchy preserves local IDs and resolution modes', () => {
+  const record = {ref0:20,ref1:-1,count:1,reserved:0,mode:0};
+  assert.deepEqual(resolveSprChild(record),{kind:'local-node',id:20,count:1});
+  assert.deepEqual(resolveSprChild({...record,ref0:-1}),{kind:'none'});
+  for (const [mode,kind] of [[0,'same-object'],[1,'named-object'],[2,'baked-object']] as const) {
+    assert.deepEqual(resolveSprChild({...record,ref1:7,mode}),{kind,index:7,count:1});
+  }
+  assert.equal(resolveSprChild({...record,ref1:7,mode:9}).kind,'unresolved');
+});
 
 test('SPR duration boundaries chain and loop without assuming frame rate', () => {
   const graph: NativeSpr = {names:['Jump'],links:[[0,0,0]], channels:[

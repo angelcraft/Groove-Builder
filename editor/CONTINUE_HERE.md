@@ -1,3 +1,7 @@
+# Native SPR update — b69f8a0 integration
+
+Retail flatten and native harness now pass locally (9/9). See docs/SPR_NATIVE_VALIDATION.md. rec20 object references are parsed and typed, while geometric parents and pivots remain unresolved. Do not infer those from ref0/ref1. SceneRing advances one unit per invocation with no measured FPS/BPM relation. Previous image-hash blocker is resolved.
+
 # GE-153 / GE-157 — Continuación del 28 de noviembre
 
 Integración local en gemini/visual-editor a partir de f28f266 y del ZIP (6), SHA-256 92adacec16b578211aa3b921b1e9780fd8f146bf9869afd0d5591f8af9d4af79. El ZIP aporta Local Asset Vault, escenas, patrones y soporte Draft 0.3. El modo Drive usa Google Identity Services con drive.readonly y guarda el token en memoria.
