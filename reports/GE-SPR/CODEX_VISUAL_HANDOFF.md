@@ -82,7 +82,7 @@ El script, en este orden:
 - Crea `%USERPROFILE%\GroovePrivate` fuera del git y **nunca** copia
   `main.img` al checkout.
 - Prefiere las copias del checkout (`-Checkout`) si su SHA coincide; si
-  no, descarga el harness del PR #10 fijado al commit ancla del script
+  no, descarga el harness del PR #10 fijado a `897aa2b07d9862d1e5b358a248dade7fe26cf809`
   y verifica cada fichero:
 
   | Fichero | SHA-256 |
@@ -106,8 +106,9 @@ Requisitos: Python 3.8+ con el lanzador `py`. Tras `setx`, las terminales
 ya abiertas no ven la variable; esta sesión del script sí. No subáis
 `GroovePrivate\main.img`.
 
-El SHA-256 del `.ps1` suelto (UTF-8 con BOM, CRLF) se indica al final
-de esta sección tras el commit de ancla.
+Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
+`f5ea4833803909d6ea172236de5055757b0ee3477a30a6f087b4168c1b156385`.
+El commit ancla del script (descarga raw de respaldo) es `897aa2b07d9862d1e5b358a248dade7fe26cf809`.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
 

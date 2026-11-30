@@ -25,7 +25,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$PinnedCommit = "68d18922d27f8b481fb65e6328c186e997ea89d9"  # overwritten in the follow-up pin commit
+$PinnedCommit = "897aa2b07d9862d1e5b358a248dade7fe26cf809"
 $RepoRawBase = "https://raw.githubusercontent.com/angelcraft/Groove-Builder/$PinnedCommit"
 
 $RetailMainSha256 = "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e"
