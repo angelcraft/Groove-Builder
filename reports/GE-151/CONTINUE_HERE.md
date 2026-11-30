@@ -531,3 +531,14 @@ Resultados en 3a55df7 con B2INT_STACK=1: AB-only 28/28, volátil 66/66, persiste
 Picos de SP: principal 11,8 KB (volátil/AB) y 13,3 KB (persistente); worker 10,3/11,9 KB, sin los
 marcos SDK. Pendiente: comprobación estática del plan de 39 sitios en el ELF real AB, cota de pila
 con los marcos SDK reales, y la prueba física (no autorizada; copia JKSV previa).
+
+### Segunda pasada Grok (2026-11-30): plan estático AB y pila
+
+- tools/check_ab_profile_arm64.py tiene ahora un modo para el ELF real (`emulation=false`). Ejecuta el hkMain real con
+  installAtOffset interceptado. Resultado: 39 sitios, orden por grupos con el disparador al final, BL perfect correcto,
+  0 escrituras de juego y 0 lookups. Falla cerrado en 6 fronteras. PASA sobre la build real `--ab-only` local.
+- tools/stack_bound_arm64.py (con entradas privadas `--main`/`--sdk`, nunca commitear las imágenes) da una cota estática propia de
+  22,7 KB en AB (camino V0 MapInit → GTF anidado 17 niveles → snprintf). `printf_core` tiene un marco de 8 240 B.
+  El SP propio en cualquier llamada externa es ≤ 3,9 KB. El hilo principal tiene 1 MiB y los hilos del juego 64 KiB.
+  Resumen saneado en reports/AUDIT/PR9_afdbdd4_STACK.json.
+- Faltan los marcos SDK: el módulo `sdk` no está disponible. Persistir el fallo B2 no es trivial; la propuesta está en el informe.
