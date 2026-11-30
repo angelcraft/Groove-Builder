@@ -10,13 +10,12 @@ están en esta rama: `grok/spr-reader-research`.
 
 ## Acceso privado a main.img
 
-Los entornos cloud de Codex (GPT Visual) arrancan desde el repositorio, un
-script de instalación, variables de entorno y *secrets HTTP* (credenciales
-para un HTTPS permitido; el valor no se materializa como fichero). Un
-entorno publicado puede conservar su sistema de ficheros para tareas
-nuevas. En el escritorio, Codex también puede «Work in: This computer» y
-leer rutas locales. No hay, en la documentación pública de Codex Cloud, un
-«file mount» o secreto de fichero pensado para un binario de 20 MiB.
+GPT Visual trabaja **en el portátil Windows del propietario**, no en Codex
+Cloud (Cloud es el entorno de GPT Nativo). Por eso la vía correcta es
+generar `main.img` en local y exportar `GE_MAIN_IMG`. Codex Cloud arranca
+desde el repositorio, un script de instalación, variables y *secrets HTTP*
+(credenciales, no un binario de 20 MiB); no hay un «file mount» documentado
+para esa imagen.
 
 **Desde este box no vamos a colocar el fichero en ningún canal.** Ni repo
 (público o privado de Groove-Builder), ni comentario, ni gist, ni artefacto,
@@ -25,31 +24,13 @@ explícita de subida).
 
 Opciones reales, todas a cargo del propietario:
 
-1. **Viable y recomendada: Codex local («Work in: This computer» o CLI en
-   el portátil).** El propietario regenera la imagen con
-   `tools/nso_flatten.py` a una ruta *fuera* del checkout (por ejemplo
-   `/private/main.img`), exporta `GE_MAIN_IMG` a esa ruta y deja que GPT
-   Visual lea el fichero en su propia máquina. El ejecutable no sale del
-   equipo. Esta es la única vía claramente documentada que no publica el
-   binario.
-
-   Pasos exactos (los ejecuta el propietario, no un agente):
-
-   ```bash
-   pip install lz4
-   python3 tools/nso_flatten.py /ruta/legal/exefs/main -o /private/main.img
-   sha256sum /private/main.img
-   # debe ser exactamente:
-   # 6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5
-   # y 20971520 bytes (0x1400000)
-   export GE_MAIN_IMG=/private/main.img
-   python3 tests/emulation/test_spr_harness.py
-   python3 tests/emulation/spr_harness.py /private/main.img --selftest
-   ```
-
-   En el escritorio de ChatGPT / Codex: Work in → This computer, en un
-   directorio que vea el checkout y `/private/main.img`. No añadir la
-   imagen al índice de git (`git status` no debe listarla).
+1. **Viable y recomendada (portátil Windows de GPT Visual):** ejecutar
+   `tools/windows/setup_private_main_img.ps1`. Busca el `exefs\main`
+   retail en el Escritorio (GrooveCompat / groove-compat-t175u), comprueba
+   el SHA-256, escribe `%USERPROFILE%\GroovePrivate\main.img` *fuera*
+   de cualquier checkout, deja `GE_MAIN_IMG` fijo con `setx` y lanza el
+   harness. El ejecutable no sale del equipo. Detalle en la sección
+   siguiente.
 
 2. **Opcional, solo si el propietario lo monta: Cloud con almacén suyo y
    acceso «Only me».** Codex Cloud no ofrece un secreto de fichero. Un
@@ -73,6 +54,57 @@ anfitrión, el sampler hold/step (`play_at` / `sample_clip`), los vectores
 numéricos de `JUMP_SANITIZED.json` y el mapa de funciones. El harness
 sigue cargando `main.img` solo desde una ruta que dé el usuario y
 verifica el SHA-256; sin esa ruta, los 8 casos sintéticos bastan.
+
+
+## Script de Windows para GPT Visual
+
+GPT Visual corre en el portátil. En una PowerShell, desde el checkout de
+`grok/spr-reader-research` (o con el `.ps1` ya descargado):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\windows\setup_private_main_img.ps1 -Checkout $PWD
+```
+
+Opcional, si el respaldo no está en el Escritorio:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\windows\setup_private_main_img.ps1 -Checkout $PWD -MainPath "C:\ruta\exefs\main"
+```
+
+El script, en este orden:
+
+- Localiza un `exefs\main` cuyo SHA-256 sea exactamente
+  `494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e`
+  (prefijo `494c35e7`). Rutas previstas:
+  `%USERPROFILE%\Desktop\groove-compat-t175u\sd-copy\atmosphere\contents\0100D9F01D474000\exefs\main`
+  y cualquier carpeta `GrooveCompat` / `groove-compat*` del Escritorio
+  (también OneDrive\Desktop). Un `main` de HoopDX no sirve.
+- Crea `%USERPROFILE%\GroovePrivate` fuera del git y **nunca** copia
+  `main.img` al checkout.
+- Descarga el harness del PR #10 fijado a
+  `68d18922d27f8b481fb65e6328c186e997ea89d9` y verifica cada fichero:
+
+  | Fichero | SHA-256 |
+  |---------|---------|
+  | `tools/nso_flatten.py` | `c036fd09572868952c72d306e2a26f0f80dfcfe3201c4ff07e42e23dc940799c` |
+  | `tools/spr_parse.py` | `3956fb7aae6e1fd8af076447c61cbb15ed6887e96d0297d5e8010d126df36579` |
+  | `tests/emulation/spr_harness.py` | `4c835e9596595f8de37ce5b87aadaba4c01d8dbc997965c746e70c345ca7e55d` |
+  | `tests/emulation/test_spr_harness.py` | `139a5f96b3ce237a42e0e81ee393042c907a5497fdf3447ce60a8b191892964f` |
+
+- Instala `lz4` y `unicorn` con `py -3 -m pip install --user`.
+- Genera `main.img`, de 20 971 520 bytes y SHA-256
+  `6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5`.
+- Define `GE_MAIN_IMG` en la sesión y de forma persistente (`setx`).
+- Ejecuta `test_spr_harness.py`.
+- Si se pasa `-Checkout`, añade `main.img` y `GroovePrivate/` a
+  `.git/info/exclude` (no al `.gitignore` versionado).
+
+Requisitos: Python 3.8+ con el lanzador `py`. Tras `setx`, las terminales
+ya abiertas no ven la variable; esta sesión del script sí. No subáis
+`GroovePrivate\main.img`.
+
+Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
+`72ca6e1167a8edb7a324e602ac011938f2f9eda687ea7c7b3e820b2243a2296c`.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
 
@@ -152,6 +184,7 @@ investigación no había una segunda muestra oficial.
 
 | Ruta | Contenido |
 |------|-----------|
+| `tools/windows/setup_private_main_img.ps1` | Script de Windows: localiza el main retail, genera `%USERPROFILE%\GroovePrivate\main.img`, fija `GE_MAIN_IMG` |
 | `tools/nso_flatten.py` | NSO0 → imagen plana + verificación del hash |
 | `tools/spr_parse.py` | Parser de anfitrión, fixture sintético, volcado saneado |
 | `tests/emulation/spr_harness.py` | Unicorn + funciones originales |
