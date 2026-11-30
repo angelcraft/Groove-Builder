@@ -447,3 +447,11 @@ desinstalación ejecutada. El gate V0 tampoco resuelve esta diferencia de rangos
 Antes de considerar retirada en caliente del activo habría que acreditar
 propiedad del intervalo exacto, exclusión y publicación en todos los ejecutores.
 La retirada del observador se efectúa con el proceso cerrado y la consola apagada.
+
+Inventario revisado por GE-154 en 7266377927: preparar sólo el intercambio
+temporal de subsdk4, con copia externa y SHA completo de modules.subsdk4.
+FASE1B_WINDOWS_ES.md reemplaza la hipótesis anterior de destino libre para
+esta SD. Procedimiento condicional, pendiente de autorización. Nuevo cruce
+offline observe_recorder_overlap.py: seis firmas nominales del Recorder más
+las coincidencias del inventario privado. Estado 3 válido prueba que hkMain
+terminó su recorrido; se conserva la discrepancia. No se hizo prueba física.
