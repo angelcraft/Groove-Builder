@@ -82,15 +82,15 @@ El script, en este orden:
 - Crea `%USERPROFILE%\GroovePrivate` fuera del git y **nunca** copia
   `main.img` al checkout.
 - Prefiere las copias del checkout (`-Checkout`) si su SHA coincide; si
-  no, descarga el harness del PR #10 fijado a `51b7131c4da111ce62ed92fbca875c3e0fc93c22`
+  no, descarga el harness del PR #10 fijado a `864e7ba65ac2e80a45d7b05239ac02cec766aedf`
   y verifica cada fichero:
 
   | Fichero | SHA-256 |
   |---------|---------|
   | `tools/nso_flatten.py` | `c840fc0479776ae2b8362803a3a64e8d82674d63a01d1373532156b70b179204` |
-  | `tools/spr_parse.py` | `a53059abd70089b6b675aa5d078fc5570a72f1a8af91ebe4fb18891ca48b0abf` |
-  | `tests/emulation/spr_harness.py` | `87cdf5ed40ff7a96df9f68cba26c82ea5b1ca6c0290a86982871e127d83ea96b` |
-  | `tests/emulation/test_spr_harness.py` | `a2cdecdd247933bf591ed74f1c8c3e1e39db769772491b83ced417f8db633616` |
+  | `tools/spr_parse.py` | `004b45da697aa2a2403ccada5d370b2984bedb04d5da66a73160f45a141067d1` |
+  | `tests/emulation/spr_harness.py` | `d2b40a42b0943f63afd8cac7f187e92c9b0058cbcb6e4ab6c5197d73e0d3bdf0` |
+  | `tests/emulation/test_spr_harness.py` | `0dd403a546c3c7c9295d9d2d3e98c0f029e063b1eb09d384b91a5726c993c883` |
 
 - Instala `lz4` y `unicorn` con `py -3 -m pip install --user`.
 - Genera `main.img`, de 20 971 520 bytes y SHA-256
@@ -107,8 +107,8 @@ ya abiertas no ven la variable; esta sesión del script sí. No subáis
 `GroovePrivate\main.img`.
 
 Si descargáis solo el `.ps1` (UTF-8 con BOM, CRLF), su SHA-256 es
-`c290c4aff31faed157a75edb08b3666a6a750e3a5210d46cc4806111dc8f5421`.
-El commit ancla del script (descarga raw de respaldo) es `51b7131c4da111ce62ed92fbca875c3e0fc93c22`.
+`6f87152f6780450c0b016599a2a2e1c9eac9c45ca79a94e0a7e033c32ab9b82e`.
+El commit ancla del script (descarga raw de respaldo) es `864e7ba65ac2e80a45d7b05239ac02cec766aedf`.
 
 ## Cómo generar la imagen plana (copia legal del propietario)
 

@@ -25,7 +25,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$PinnedCommit = "51b7131c4da111ce62ed92fbca875c3e0fc93c22"
+$PinnedCommit = "864e7ba65ac2e80a45d7b05239ac02cec766aedf"
 $RepoRawBase = "https://raw.githubusercontent.com/angelcraft/Groove-Builder/$PinnedCommit"
 
 $RetailMainSha256 = "494c35e74dae893615980134f8be7673779f8d4b9eb9601e0f1b130d5ee1870e"
@@ -36,12 +36,12 @@ $FlatImageSha256 = "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5
 $FlatImageSize = 20971520
 $RetailMainBytes = 10193918
 
-# SHA-256 of the 51b7131 files (lowercase). Re-download if a local copy differs.
+# SHA-256 of the 864e7ba files (lowercase). Re-download if a local copy differs.
 $PinnedFiles = @(
     @{ Rel = "tools/nso_flatten.py";              Sha256 = "c840fc0479776ae2b8362803a3a64e8d82674d63a01d1373532156b70b179204" }
-    @{ Rel = "tools/spr_parse.py";                Sha256 = "a53059abd70089b6b675aa5d078fc5570a72f1a8af91ebe4fb18891ca48b0abf" }
-    @{ Rel = "tests/emulation/spr_harness.py";    Sha256 = "87cdf5ed40ff7a96df9f68cba26c82ea5b1ca6c0290a86982871e127d83ea96b" }
-    @{ Rel = "tests/emulation/test_spr_harness.py"; Sha256 = "a2cdecdd247933bf591ed74f1c8c3e1e39db769772491b83ced417f8db633616" }
+    @{ Rel = "tools/spr_parse.py";                Sha256 = "004b45da697aa2a2403ccada5d370b2984bedb04d5da66a73160f45a141067d1" }
+    @{ Rel = "tests/emulation/spr_harness.py";    Sha256 = "d2b40a42b0943f63afd8cac7f187e92c9b0058cbcb6e4ab6c5197d73e0d3bdf0" }
+    @{ Rel = "tests/emulation/test_spr_harness.py"; Sha256 = "0dd403a546c3c7c9295d9d2d3e98c0f029e063b1eb09d384b91a5726c993c883" }
 )
 
 function Get-Sha256Lower([string]$Path) {
