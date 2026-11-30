@@ -1,3 +1,7 @@
+# f60e5f5 matrix integration
+
+See docs/SPR_MATRICES_F60.md. Native local TRS is shared with the inspector. B*A and world chain are tested. A complete original Jump pose remains unverified pending runtime world matrices, actor selection and projection trace. Local visual check still shows separation. No private image regenerated in Linux. Original resources remain outside the repository.
+
 # Native SPR update — b69f8a0 integration
 
 Retail flatten and native harness now pass locally (9/9). See docs/SPR_NATIVE_VALIDATION.md. rec20 object references are parsed and typed, while geometric parents and pivots remain unresolved. Do not infer those from ref0/ref1. SceneRing advances one unit per invocation with no measured FPS/BPM relation. Previous image-hash blocker is resolved.

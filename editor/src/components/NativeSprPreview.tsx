@@ -1,3 +1,4 @@
+import { sprPartMatrix } from '../engine/sprMatrix.ts';
 import { readSprResources, writeSprResources } from '../engine/sprLocalResources.ts';
 import { useEffect, useRef, useState } from 'react';
 import { parseNativeSpr, sampleNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
@@ -78,10 +79,11 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
           if (x === -43 && y === 6 && w === 37 && h === 37) continue;
           if (x < 0 || y < 0 || w <= 0 || h <= 0 || x+w > atlas.width || y+h > atlas.height)
             throw Error('Unresolved or out-of-bounds atlas rectangle');
-          const [sx,sy,rotation,tx,ty] = part.transform;
+          const matrix = sprPartMatrix(part.transform);
           ctx.save();
-          ctx.translate(320 + tx * .5, 180 + ty * .5);
-          ctx.rotate(rotation); ctx.scale(sx*.5,sy*.5);
+          ctx.translate(320, 180);
+          ctx.scale(.5, .5);
+          ctx.transform(matrix[0], matrix[1], matrix[3], matrix[4], matrix[9], matrix[10]);
           ctx.drawImage(atlas,x,y,w,h,-w/2,-h/2,w,h);
           ctx.restore();
         }
@@ -92,7 +94,7 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
 
   return <details className="p-3 text-xs text-slate-300 bg-slate-950">
     <summary>Original SPR pose inspector</summary>
-    <p className="my-2">Load a local SPR and decoded PNG atlas. Pose centering is provisional.
+    <p className="my-2">Load a local SPR and decoded PNG atlas. Native local TRS and centered pivot verified; world hierarchy and projection pending.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
     <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />
     {resourceStatus && <p role="status" className="my-2">{resourceStatus}</p>}
