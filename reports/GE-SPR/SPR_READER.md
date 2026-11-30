@@ -335,3 +335,27 @@ Full per-key traces (sanitized, no pixels) are in `JUMP_SANITIZED.json` → `jum
 - **Group 20 / link 18.** Dummy-only (not drawn). rec20 `(ref0=20, ref1=-1, mode 0)` looks up child node id 20 on `obj+0xA8`. At t=6..12 the dummy translation is (0, 150). That is a candidate parent hop, not proven without runtime parent pointers.
 - **Channel 82 rec20.** `(ref0=38, ref1=96)` and `(36, 93)`, mode 0, ref1 ≥ 0: `0x4F3DE0` writes `*out = ref1` (ids 96 and 93). Additional children for the loop, not the body of the first pose.
 - **Frequency limit (from 7283790379).** dt=1 and present interval=1 are confirmed by static analysis; a 1:1 step/present relationship and slowdown-under-load remain hypotheses until virtual dispatch is closed or measured.
+
+## Hoop Trundling composition and runtime parents (t185u)
+
+Sanitized catalog: `reports/GE-SPR/HOOP_SANITIZED.json`. Groups are stored once (world quads, UVs, T·R·S) and referenced by key. Identity parents: world = part T·R·S, same model as Jump. No textures.
+
+### Actors (type_00/main.spr)
+
+28 named clips, 82 links. `type_00/bg.spr` is empty of clips (one dummy rect). `type_01/bg.spr` has no named links (one unused sprite).
+
+- **Jump:** link 18 = dummy 70→69 (also used by Touch link 19). Links 52 and 53 start the visible 83→81→82 loop.
+- **Hit:** visible 84→81→82 (lands on the same 81→82 loop as Jump), plus tracks 102→96, 117→116, 119, 123.
+- **Touch:** visible 85→81→82, plus 103→96, 120, 124, and the shared dummy 70→69.
+- **Pa–Po:** two shared pose chains, 76→75 and 79→78, each with several duplicate start links (multiple actors), plus a 9x→96 track per letter.
+- **FlyStart / FlyEnd / FlyPass / SetupFly / Burst:** hoop-flight clips. FlyEnd 90→87→81→82 also rejoins the landing loop.
+- **Reset, ScreenIn/Out, MaskStep/Open, ZoomIn/Out, BgStep, BgTutorial, Night/Black/SleepMode, CastMask, Remix8/16:** camera, mask, background and mode tracks. Several are one-key / one-shot.
+
+Painter order remains group list order (index 0 first). Dummy rects (x+w < 0) are skipped by `0x4F5320`. 74 groups used by the named clips are traced in the catalog.
+
+### Runtime parents (static; no live Unicorn scene)
+
+- **mgr+0x2878** is a transform *node* (same family as obj+8 / obj+0x88), not a parent-object pointer. Init `0x4F6128` → `0x4FE160`. Scene copy `0x12B35C` writes a matrix into it via `0x4F12F0` (also mgr+0x2868). World compose reads it at `0x4F7068` → `0x4FE2E0`. **Proven.**
+- **obj+0x128 / +0x130 / +0x138** are a 3-slot pointer array; slot *i* is at `obj+0x128+i*8`. The SPR ctor `0x4F5D80` zeroes all three and inits the local nodes at +8 and +0x88. Setter `0x4F5F40(obj, index, ptr)` is the only official store. Its only `BL` caller is `0x23C444`, which sets index 2 (obj+0x138) to scene+0x3BA4 in a setup that also names `D3M_S_FRONT_S` — not identified as the RING constructor. `0x4F6EE0` uses a non-null slot as a matrix (slot 0 as B, slots 1 and 2 as A) and skips NULLs. **Layout and usage proven; Hoop slot values are not (hypothesis: they stay NULL unless a RING-specific path writes them).**
+- **obj+0xA8** is the head of a 0x38-byte child-node list: +0 id (matches rec20.ref0), +8 child object, +0x10/+0x18 links, +0x30 flags. `0x4FBDC0` looks up or inserts id=ref0 when rec20 is `(ref0≥0, ref1<0)`. `0x4FC220` registers a real child pointer and prepends the node (also linked from child+0xB0). Jump’s `(20,-1)` uses this id-20 lookup. **List mechanics proven; which Hoop object occupies id 20 at runtime is hypothesis.**
+- A full scene was not built in the Unicorn harness from game init (SDK / vi / nvn surface). Parent conclusions are static.

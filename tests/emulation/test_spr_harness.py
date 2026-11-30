@@ -230,5 +230,33 @@ class JumpComposeTests(unittest.TestCase):
         self.assertEqual(compose_world(identity_matrix(), identity_matrix(), m), m)
 
 
+
+class HoopCatalogTests(unittest.TestCase):
+    def test_hoop_sanitized_catalog_structure(self):
+        path = ROOT / "reports/GE-SPR/HOOP_SANITIZED.json"
+        self.assertTrue(path.is_file())
+        import json
+        doc = json.loads(path.read_text())
+        self.assertEqual(doc["build"], "03FF4A3B")
+        self.assertEqual(doc["game"], "Hoop Trundling (RING)")
+        main = doc["files"][0]
+        self.assertEqual(len(main["anim_names"]), 28)
+        self.assertIn("Jump", main["anim_names"])
+        self.assertIn("55", main["groups"])
+        layers = main["groups"]["55"]["layers"]
+        self.assertEqual([L["rect_index"] for L in layers], [47, 38, 37, 46])
+        self.assertEqual(layers[2]["w"], 278)
+        self.assertEqual(layers[2]["h"], 298)
+        # keys of the visible Jump start reference group 55 first
+        jump = next(c for c in main["clips"] if c["name"] == "Jump")
+        visible = next(s for s in jump["starts"] if s.get("start_channel") == 83)
+        self.assertEqual(visible["chain"], [83, 81, 82])
+        self.assertEqual(visible["keys"][0]["group_index"], 55)
+        parents = doc["runtime_parents"]
+        self.assertEqual(parents["mgr+0x2878"]["status"], "proven")
+        self.assertIn("not proven", parents["obj+0x128_0x130_0x138"]["status"])
+        self.assertIn("proven", parents["obj+0xA8"]["status"])
+
+
 if __name__ == "__main__":
     unittest.main()
