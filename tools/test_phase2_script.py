@@ -51,12 +51,18 @@ def main(pwsh):
 
     def case(name, ok): results.append((name, ok)); print(('PASS ' if ok else 'FAIL ') + name)
 
-    report.write_text(json.dumps({'modules': {'subsdk4': {'sha256': 'db172f3c' + sha(orig)[8:]}}}))
-    # the reviewed hash must have the reviewed prefix: craft an orig with that prefix is infeasible; patch the prefix
-    script.write_text(script.read_text().replace("$OriginalPrefix = 'db172f3c'", "$OriginalPrefix = '%s'" % sha(orig)[:8]))
-    report.write_text(json.dumps({'modules': {'subsdk4': {'sha256': sha(orig)}}}))
+    # the script pins the full reviewed SHA; the test copy pins the synthetic original instead
+    assert "$OriginalSha = 'db172f3cf0deeab7fc14aaa4fd8a4ff9ad423232bba37618d0e94cbceac5dd5c'" in src0
+    script.write_text(script.read_text().replace('db172f3cf0deeab7fc14aaa4fd8a4ff9ad423232bba37618d0e94cbceac5dd5c', sha(orig)))
+    def write_report(h=None, n=None):
+        report.write_text(json.dumps({'modules': {'subsdk4': {'slot': 'subsdk4', 'sha256': h or sha(orig),
+                                                              'bytes': n or len(orig), 'groove_engine': True}}}))
+    write_report()
+    ext = tmp / 'external-copy'
+    (ext / 'atmosphere/contents' / TID / 'exefs').mkdir(parents=True)
+    (ext / 'atmosphere/contents' / TID / 'exefs/subsdk4').write_bytes(orig)
     slot = lambda sd: sd / 'atmosphere/contents' / TID / 'exefs/subsdk4'
-    I = ['-Action', 'Install', '-Probe', str(tmp / 'probe.nso'), '-CompatReport', str(report)]
+    I = ['-Action', 'Install', '-Probe', str(tmp / 'probe.nso'), '-CompatReport', str(report), '-ExternalCopy', str(ext)]
 
     sd = make_sd(); reset(); t0 = tree(sd)
     rc, out = run(*I, '-Sd', str(sd)); case('install refuses without -ConsoleOff', rc == 2 and tree(sd) == t0)
@@ -76,10 +82,24 @@ def main(pwsh):
     sd = make_sd(botbase=False); reset(); t0 = tree(sd)
     rc, out = run(*I, '-Sd', str(sd), '-ConsoleOff'); case('missing sys-botbase refused', rc == 2 and tree(sd) == t0)
     (tmp / 'bad.nso').write_bytes(probe + b'x'); sd = make_sd(); reset(); t0 = tree(sd)
-    rc, out = run('-Action', 'Install', '-Probe', str(tmp / 'bad.nso'), '-CompatReport', str(report), '-Sd', str(sd), '-ConsoleOff')
+    rc, out = run('-Action', 'Install', '-Probe', str(tmp / 'bad.nso'), '-CompatReport', str(report), '-ExternalCopy', str(ext), '-Sd', str(sd), '-ConsoleOff')
     case('wrong probe refused', rc == 2 and tree(sd) == t0)
     os.remove(sd / '.groove-mock-sd'); rc, out = run(*I, '-Sd', str(sd), '-ConsoleOff')
     case('volume check (no marker) refused', rc == 2)
+    # compat report must be the real reviewed one; external copy required and verified
+    sd = make_sd(); reset(); t0 = tree(sd)
+    write_report(h='0' * 64); rc, out = run(*I, '-Sd', str(sd), '-ConsoleOff'); case('compat report with other SHA refused', rc == 2 and tree(sd) == t0)
+    write_report(n=len(orig) + 1); rc, out = run(*I, '-Sd', str(sd), '-ConsoleOff'); case('compat report size mismatch refused', rc == 2 and tree(sd) == t0)
+    write_report(); reset()
+    rc, out = run('-Action', 'Install', '-Probe', str(tmp / 'probe.nso'), '-CompatReport', str(report), '-Sd', str(sd), '-ConsoleOff')
+    case('install without -ExternalCopy refused', rc == 2 and tree(sd) == t0)
+    (ext / 'atmosphere/contents' / TID / 'exefs/subsdk4').write_bytes(b'x'); reset(); rc, out = run(*I, '-Sd', str(sd), '-ConsoleOff')
+    (ext / 'atmosphere/contents' / TID / 'exefs/subsdk4').write_bytes(orig)
+    case('external copy without verified subsdk4 refused', rc == 2 and tree(sd) == t0)
+    # restore on another card (volume id differs) refused before touching anything
+    sd = make_sd(); reset(); t0 = tree(sd); run(*I, '-Sd', str(sd), '-ConsoleOff'); t1 = tree(sd)
+    (sd / '.groove-mock-sd').write_bytes(b'other card')
+    rc, out = run('-Action', 'Restore', '-Sd', str(sd), '-ConsoleOff'); case('restore on a different volume refused', rc == 2 and slot(sd).read_bytes() == probe)
 
     # interrupted install: state 'installing', partial probe in the slot
     sd = make_sd(); reset(); t0 = tree(sd)
@@ -94,7 +114,7 @@ def main(pwsh):
     rc, out = run('-Action', 'Restore', '-Sd', str(sd), '-ConsoleOff'); case('unknown slot content: refuse, untouched', rc == 2 and slot(sd).read_bytes() == b'NSO0unknown')
     # another tree changed while installed
     sd = make_sd(); reset(); t0 = tree(sd); run(*I, '-Sd', str(sd), '-ConsoleOff'); (sd / 'groove-diag/new.txt').write_bytes(b'x')
-    rc, out = run('-Action', 'Restore', '-Sd', str(sd), '-ConsoleOff'); case('foreign change in groove-diag detected, not deleted', rc == 2 and (sd / 'groove-diag/new.txt').exists() and slot(sd).read_bytes() == orig)
+    rc, out = run('-Action', 'Restore', '-Sd', str(sd), '-ConsoleOff'); case('foreign change detected BEFORE restore, nothing touched', rc == 2 and (sd / 'groove-diag/new.txt').exists() and slot(sd).read_bytes() == probe and 'BEFORE' in out)
     # missing slot on restore (deleted before copy): restore recreates it
     sd = make_sd(); reset(); t0 = tree(sd); run(*I, '-Sd', str(sd), '-ConsoleOff'); slot(sd).unlink()
     rc, out = run('-Action', 'Restore', '-Sd', str(sd), '-ConsoleOff'); case('absent slot restored from backup', rc == 0 and tree(sd) == t0)
@@ -109,6 +129,7 @@ def main(pwsh):
     reset(); rc, out = run('-Action', 'Collect', '-Kit', str(kit), '-Python', str(fake), '-Ip', '192.168.1.20')
     case('collect passes exit code and saves bin', rc == 3 and 'INCONCLUSIVE' in out and any(state.glob('probe_*.bin')))
     src = PS1.read_text()
+    case('full reviewed original SHA pinned (no prefix match)', 'OriginalPrefix' not in src and "-like" not in src)
     lines = src.splitlines()
     case('no recursive delete; directories only created under -StateDir',
          not any('Remove-Item' in l and 'Recurse' in l for l in lines) and

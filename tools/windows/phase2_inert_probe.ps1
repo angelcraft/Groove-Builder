@@ -9,7 +9,7 @@ be identical afterwards. sys-botbase must ALREADY be installed and running as a 
 that it is present on the SD and never installs it.
 
 Before Install: console fully powered off, JKSV backup of the Groove save verified, full copy of the SD mods on the PC.
-  Install : .\phase2_inert_probe.ps1 -Action Install -Sd E:\ -Probe <kit>\build\GrooveHT3.nso -CompatReport <compat_report.json> -ConsoleOff
+  Install : .\phase2_inert_probe.ps1 -Action Install -Sd E:\ -Probe <kit>\build\GrooveHT3.nso -CompatReport <compat_report.json> -ExternalCopy <full SD copy on the PC> -ConsoleOff
   Collect : .\phase2_inert_probe.ps1 -Action Collect -Kit <kit> -Python <venv>\Scripts\python.exe -Ip 192.168.x.y
   Restore : .\phase2_inert_probe.ps1 -Action Restore -Sd E:\ -ConsoleOff
   Status  : .\phase2_inert_probe.ps1 -Action Status  -Sd E:\
@@ -22,6 +22,7 @@ param(
   [string]$Sd,
   [string]$Probe,
   [string]$CompatReport,
+  [string]$ExternalCopy,
   [string]$Kit,
   [string]$Python,
   [string]$Ip,
@@ -32,7 +33,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Title = '0100D9F01D474000'
 $ProbeSha = '14f6d8f9e8ff1be4bd6877b4882a8e48b022d9c0e2af7bd3871e05acd81eacf8'          # SHA-256 of the private probe NSO (build\GrooveHT3.nso of the reviewed kit)
-$OriginalPrefix = 'db172f3c'          # reviewed legacy engine in subsdk4; the full SHA comes from compat_report.json
+$OriginalSha = 'db172f3cf0deeab7fc14aaa4fd8a4ff9ad423232bba37618d0e94cbceac5dd5c'  # reviewed engine in subsdk4 (GE-154)
 $BotbaseTid = '430000000000000B'      # sys-botbase sysmodule title id (checked, never installed)
 function Fail([string]$m) { Write-Host "ABORT: $m" -ForegroundColor Red; exit 2 }
 function Sha([string]$p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant() }
@@ -81,6 +82,11 @@ function SdPaths {
   return [ordered]@{ root = $root; exefs = $exefs; slot = (J $exefs 'subsdk4')
     trees = [ordered]@{ exefs = $exefs; patches = (J $root 'atmosphere\exefs_patches'); groove = (J $root 'groove'); diag = (J $root 'groove-diag') } }
 }
+function VolumeId([string]$root) {
+  if ($TestMockSd) { return 'mock:' + (Sha (J $root '.groove-mock-sd')) }
+  $v = Get-Volume -DriveLetter $root[0]
+  return ('{0}|{1}|{2}' -f $v.UniqueId, $v.FileSystem, $v.Size)
+}
 function Snapshot($P) { $s = [ordered]@{}; foreach ($k in $P.trees.Keys) { $s[$k] = Tree $P.trees[$k] }; return $s }
 function Botbase($root) {
   $b = J $root "atmosphere\contents\$BotbaseTid"
@@ -91,7 +97,7 @@ function CheckAfter($P, $before, [string]$slotExpected) {
   $before = Norm $before
   foreach ($k in $P.trees.Keys) {
     $ref = Norm $before[$k]
-    if ($k -eq 'exefs') { $ref['subsdk4'] = $slotExpected }
+    if ($k -eq 'exefs') { if ($slotExpected) { $ref['subsdk4'] = $slotExpected } else { $ref.Remove('subsdk4') } }
     if (-not (SameTree $now[$k] $ref)) { return "tree '$k' differs from the recorded inventory" }
   }
   return $null
@@ -107,21 +113,30 @@ switch ($Action) {
     if ($ProbeSha -notmatch '^[0-9a-f]{64}$') { Fail 'this script copy has no pinned probe SHA-256' }
     if (Test-Path -LiteralPath $State) { Fail "an install is already recorded in $State; run -Action Restore first" }
     if (Test-Path -LiteralPath $Backup) { Fail "$Backup already exists; move it away (keep it!) before a new install" }
-    if (-not $CompatReport) { Fail '-CompatReport <compat_report.json> is required (reviewed full SHA of subsdk4)' }
-    $orig = ([string](Get-Content -LiteralPath $CompatReport -Raw | ConvertFrom-Json).modules.subsdk4.sha256).ToLowerInvariant()
-    if ($orig -notmatch "^$OriginalPrefix[0-9a-f]{56}$") { Fail 'compat report has no reviewed full SHA for subsdk4' }
+    if (-not $CompatReport) { Fail '-CompatReport <compat_report.json> is required (reviewed inventory of this SD)' }
+    $rep = (Get-Content -LiteralPath $CompatReport -Raw | ConvertFrom-Json).modules.subsdk4
+    $orig = $OriginalSha
+    if (([string]$rep.sha256).ToLowerInvariant() -ne $orig -or $rep.slot -ne 'subsdk4' -or $rep.groove_engine -ne $true) {
+      Fail "compat report does not describe the reviewed engine $orig in subsdk4" }
+    if (-not $ExternalCopy) { Fail '-ExternalCopy <folder with a full copy of this SD on the PC> is required' }
     if (-not $Probe -or (Sha $Probe) -ne $ProbeSha) { Fail "-Probe must be the reviewed probe NSO (SHA-256 $ProbeSha)" }
     $P = SdPaths
+    $ext = (Resolve-Path -LiteralPath $ExternalCopy).Path
+    if ($ext.StartsWith($P.root, [StringComparison]::OrdinalIgnoreCase)) { Fail '-ExternalCopy must not be on the SD card' }
+    $extSlot = J $ext "atmosphere\contents\$Title\exefs\subsdk4"
+    if (-not (Test-Path -LiteralPath $extSlot) -or (Sha $extSlot) -ne $orig) { Fail "external copy has no verified subsdk4 ($extSlot)" }
     $bb = Botbase $P.root
     if (-not $bb.exefs) { Fail "sys-botbase not found (atmosphere\contents\$BotbaseTid\exefs.nsp); install and test it yourself first" }
     if (-not (Test-Path -LiteralPath $P.slot)) { Fail 'exefs\subsdk4 is missing; this SD is not the reviewed state' }
     $cur = Sha $P.slot
     if ($cur -ne $orig) { Fail "exefs\subsdk4 is $cur, not the reviewed engine $orig" }
+    if ((Get-Item -LiteralPath $P.slot).Length -ne [long]$rep.bytes) { Fail 'subsdk4 size differs from the compat report' }
+    $volume = VolumeId $P.root
     $before = Snapshot $P
-    SaveState ([ordered]@{ version = 2; phase = 'backing-up'; when = (Get-Date).ToString('s'); sd = $P.root; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
+    SaveState ([ordered]@{ version = 2; phase = 'backing-up'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
     [IO.File]::Copy($P.slot, $Backup, $false)
     if ((Sha $Backup) -ne $orig) { Fail 'backup copy does not verify; nothing on the SD was changed' }
-    SaveState ([ordered]@{ version = 2; phase = 'installing'; when = (Get-Date).ToString('s'); sd = $P.root; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
+    SaveState ([ordered]@{ version = 2; phase = 'installing'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
     try {
       [IO.File]::Delete($P.slot)
       [IO.File]::Copy($Probe, $P.slot, $false)
@@ -136,7 +151,7 @@ switch ($Action) {
     }
     $diff = CheckAfter $P $before $ProbeSha
     if ($diff) { Fail "$diff; run -Action Restore" }
-    SaveState ([ordered]@{ version = 2; phase = 'installed'; when = (Get-Date).ToString('s'); sd = $P.root; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
+    SaveState ([ordered]@{ version = 2; phase = 'installed'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
     Write-Host "INSTALLED RAM-only probe $ProbeSha (original $orig backed up to $Backup)" -ForegroundColor Green
     Write-Host "sys-botbase on SD: exefs.nsp=$($bb.exefs) boot2.flag=$($bb.boot2). Eject the card safely."
   }
@@ -158,7 +173,11 @@ switch ($Action) {
     if (-not (Test-Path -LiteralPath $State)) { Fail "no install recorded in $State" }
     $st = Get-Content -LiteralPath $State -Raw | ConvertFrom-Json
     $P = SdPaths
+    if ((VolumeId $P.root) -ne $st.volume) { Fail 'this is not the card recorded at Install (volume id differs); not touching it' }
     if ((Sha $Backup) -ne $st.original_sha256) { Fail 'PC backup does not verify; do not boot; keep the card' }
+    $cur0 = if (Test-Path -LiteralPath $P.slot) { Sha $P.slot } else { $null }
+    $pre = CheckAfter $P $st.before $cur0
+    if ($pre) { Fail "$pre (checked BEFORE restoring; nothing changed). Keep evidence, do not boot" }
     if (Test-Path -LiteralPath $P.slot) {
       $cur = Sha $P.slot
       if ($cur -eq $st.probe_sha256) { [IO.File]::Delete($P.slot) }
@@ -179,7 +198,7 @@ switch ($Action) {
     $P = SdPaths
     $cur = if (Test-Path -LiteralPath $P.slot) { Sha $P.slot } else { 'absent' }
     $st = if (Test-Path -LiteralPath $State) { Get-Content -LiteralPath $State -Raw | ConvertFrom-Json } else { $null }
-    $kind = if ($cur -eq $ProbeSha) { 'PROBE' } elseif ($st -and $cur -eq $st.original_sha256) { 'ORIGINAL' } elseif ($cur -like "$OriginalPrefix*") { 'original prefix (no state)' } else { 'UNKNOWN' }
+    $kind = if ($cur -eq $ProbeSha) { 'PROBE' } elseif ($st -and $cur -eq $st.original_sha256) { 'ORIGINAL' } elseif ($cur -eq $OriginalSha) { 'ORIGINAL (reviewed, no state)' } else { 'UNKNOWN' }
     Write-Host "subsdk4: $cur ($kind)"
     Write-Host "recorded state: $(if ($st) { $st.phase } else { 'none' })"
     $bb = Botbase $P.root; Write-Host "sys-botbase on SD: exefs.nsp=$($bb.exefs) boot2.flag=$($bb.boot2)"

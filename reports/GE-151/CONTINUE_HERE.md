@@ -580,3 +580,12 @@ integrar. No usar el perfil con pintado/volcado de d01ec0c.
 - Script Windows con Install/Collect/Restore/Status; NSO de la sonda `14f6d8f9…` fijado en el script.
 - Motor A/B intacto (`a965d565…` idéntico); T10 31/31, 69/69, 69/69.
 - Pendiente: revisión de GE-154 y autorización expresa del propietario. Sin autorización física.
+
+### Sexta pasada Grok (2026-11-30): RX post-instalación (GE-154 7281913524)
+
+- El lector ya no exige el RX estático: `tools/probe_rx_model.py` predice los 38 backups de Hakkun (w0 + B de retorno),
+  el BL perfect y las palabras de main; `check_probe_reader.py` lo valida contra el código real de Hakkun en Unicorn.
+- Script Windows: SHA original completo fijado, compat report real, `-ExternalCopy` obligatorio, volumen e inventario
+  comprobados antes de Restore. Mock-SD 24/24.
+- Kit privado `GE154-phase2-ram-probe-14f6d8f9-rx.zip` `0811fda6…f678` (NSO de la sonda sin cambios `14f6d8f9…`).
+- Motor A/B intacto (`a965d565…`); T10 31/31, 69/69, 69/69. Sin autorización física.

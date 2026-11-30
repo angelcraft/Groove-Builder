@@ -16,7 +16,7 @@ Sustituye la sonda de d01ec0c (escritura en SD, pintado de pila y fallback `svcQ
 | (2) Pintado de 64 KiB bajo SP sin reservar marco y fallback QueryMemory (región mapeada ≠ pila válida; 96 B de pila antes de verificar) | Eliminados. Sin FS, sin pintado, sin svc, sin llamadas, 0 bytes de pila. Sin ThreadType o SP fuera de rango: sólo `invalid++` y continúa en el original |
 | (2) Preferir RAM-only; lector sys-botbase observe-only adaptado al marcador/ELF/RW; lectura estable desde PC; no crear groove-diag ni ejecutar SDK en MapInit | Bloque fijo `groove_probe` en `.data`. `tools/read_probe_result.py` reutiliza `tools/rtld_observation` y el patrón de `read_observe_result.py` (§3). No se crea `groove-diag`; MapInit es un sitio más |
 | (2) Si se conserva flush, preservar SIMD/regs según ABI; no afirmar "todos los registros" | No hay flush. Afirmación exacta: se preservan x0-x8, x18-x30, SP, q0-q31, FPCR y FPSR; se modifican x9-x17 y NZCV (temporales del llamador en entrada de función y en un BL) |
-| Script: hash original conocido, volumen correcto, SD apagada, groove-diag ausente o íntegro, estado antes de mutar, rollback de copia parcial, sin borrado recursivo | §5. SHA completo de `compat_report.json` (prefijo revisado `db172f3c`), volumen extraíble FAT32/exFAT con `atmosphere` y `Nintendo`, `-ConsoleOff` obligatorio, inventario SHA de exefs, exefs_patches, groove y groove-diag antes y después (no los toca), `state.json` antes de mutar, rollback automático, sólo `[IO.File]::Delete` del propio `subsdk4` |
+| Script: hash original conocido, volumen correcto, SD apagada, groove-diag ausente o íntegro, estado antes de mutar, rollback de copia parcial, sin borrado recursivo | §5. SHA original completo `db172f3c…c5dd5c` fijado (sin prefijo; §5 y §11), cotejado con `compat_report.json`, volumen extraíble FAT32/exFAT con `atmosphere` y `Nintendo`, `-ConsoleOff` obligatorio, inventario SHA de exefs, exefs_patches, groove y groove-diag antes y después (no los toca), `state.json` antes de mutar, rollback automático, sólo `[IO.File]::Delete` del propio `subsdk4` |
 | Probar sólo celdas nativas, no legacy world1 col9; medir cobertura real; no GO automático para fase 3 | §6. El decodificador informa cobertura por grupo y lista de no visitados; PASS-MEASURED ≠ GO |
 | SHA completo del nuevo NSO y del verificador | §2 y §10 |
 | Mantener 31/31 y 69/69; no repetir observe-only ni ampliar motor | Repetido 31/31, 69/69, 69/69. Motor A/B intacto (artefactos idénticos). Nada de observe-only |
@@ -72,7 +72,8 @@ Localización (`tools/read_probe_result.py`, mismos comandos que el observador; 
 2. Recorrido acotado de la lista de módulos de RTLD desde los metadatos fijados de main y SDK (`tools/rtld_observation`,
    sin escaneo de memoria). Nuestro módulo es el único cuyo MOD0 está en la página que empieza con el atributo de
    nombre del ELF verificado (32 B de RO, `GrooveHT3.nss`).
-3. El RX completo mapeado debe ser idéntico al ELF verificado (antes y después de leer).
+3. El RX completo mapeado debe ser igual al RX **post-instalación** que predice `tools/probe_rx_model.py` (§3b),
+   no al ELF estático; además, cada palabra de main enganchada debe ser la esperada (antes y después de leer).
 4. Bloque = base del módulo + `st_value(groove_probe)`; `st_size` = 2736 dentro del RW inicializado.
 5. Se lee en peeks de 128 B hasta obtener dos lecturas completas idénticas (máx. 6). Se repiten identidad, descubrimiento
    y RX. Las partes estáticas (cabecera salvo installed/status, offsets, cola) deben ser iguales a la imagen del ELF.
@@ -81,6 +82,30 @@ Localización (`tools/read_probe_result.py`, mismos comandos que el observador; 
 Comandos enviados: sólo `getTitleID`, `getBuildID`, `getMainNsoBase` y `peekAbsolute <addr> <1..128>`. Nada de
 `poke`. Límite total 240 s. Rechaza IP no privada o loopback. sys-botbase debe estar ya instalado y funcionando: el
 script sólo comprueba `atmosphere\contents\430000000000000B\exefs.nsp` y nunca lo instala.
+
+## 3b. RX post-instalación (GE-154 7281913524)
+
+`groove_probe_backup[39]` (20 B cada uno) está en `.text.trampolines_static`, es decir, en el primer PT_LOAD
+(R+X, vaddr 0, `0x10..0x31c`, dentro del pool de Hakkun `__static_trampolines_begin__ 0xc` … `_end__ 0x5b4`).
+Hakkun lo rellena por el alias RW al instalar, así que el RX mapeado **sí cambia**. Con `TRAMPOLINE_LEVEL 1`
+(`TrampolineStaticBase::installAtOffset`):
+
+- Sitio i < installed, i ≠ 37: `backup[i] = [w0 original, B → main+site+4, 0, 0, 0]`; `main+site = B → entry_i`;
+  `main+site+4 = w1` sin tocar. Ninguno de los 38 w0 es relativo a PC (comprobado: ADR/ADRP, B/BL, B.cond, CBZ/TBZ,
+  LDR literal), así que Hakkun copia w0 tal cual.
+- Sitio 37 (perfect): `main+site = BL → entry_37`; su backup sigue a cero.
+- Instalación fallida en la posición `installed` (status 5/7/10): Hakkun escribe el backup ANTES del `writeRo` que
+  falla, así que ese backup también queda relleno.
+- El resto del RX (incluidos `memcpy`/`memset` dentro del pool) es idéntico al ELF.
+
+El lector compara el RX completo con ese modelo (no desactiva el fingerprint ni excluye rangos) y las 39 palabras de
+main enganchadas (+ los 38 w1). `check_probe_reader.py` valida el modelo contra el código REAL de Hakkun del ELF en
+Unicorn (hkMain entero, `writeRo` interceptado), para installed = 39 y para fallos en 0, 5, 16, 17, 19, 20, 25, 37 y
+38: modelo == RX real en los 10 casos; con 39 instalados difieren 296 B del ELF, todos dentro de
+`groove_probe_backup`. Positivos: RX instalado realista, "cambia una vez", parcial (installed 20, status 10).
+Negativos rechazados: RX estático (sin backups), w0 o retorno de un backup alterado, cola de backup no nula, backup 37
+no nulo, backup de un sitio no instalado, byte del pool fuera de los backups, byte de código fuera del pool, palabra
+de main del hook, w1 o BL alterados.
 
 ## 4. Regla del decodificador (`tools/decode_stack_probe.py`)
 
@@ -105,20 +130,27 @@ N por grupo = máx(cota propia estática, SP en la primera llamada externa + 15 
 
 ## 5. Paquete reversible (Windows) — requiere autorización expresa
 
-Kit privado `GE154-phase2-ram-probe-14f6d8f9.zip` (no se publica): `build\GrooveHT3.nso|.nss`,
-`build-manifest.json`, `tools\read_probe_result.py`, `decode_stack_probe.py`, `verify_engine_artifacts.py`,
+Kit privado `GE154-phase2-ram-probe-14f6d8f9-rx.zip` (no se publica; SHA-256 del ZIP
+`0811fda616ff69a2efaacb9ec45e2f9526c444f5d1a0214b49956846e172f678`; sustituye a `…-14f6d8f9.zip` `7c9b7bf2…`, que
+no debe usarse): `build\GrooveHT3.nso|.nss` (NSO `14f6d8f9…`, sin cambios), `build-manifest.json`,
+`tools\read_probe_result.py`, `probe_rx_model.py`, `decode_stack_probe.py`, `verify_engine_artifacts.py`,
 `rtld_observation\*`, `windows\phase2_inert_probe.ps1`, `engine\src\sigs.hpp`.
 
 `tools/windows/phase2_inert_probe.ps1` (PowerShell 5.1 o 7):
 - Sólo cambia `<SD>\atmosphere\contents\0100D9F01D474000\exefs\subsdk4`. Copia del original en
   `%USERPROFILE%\GrooveCompat\phase2-ram\subsdk4.original` (nunca dentro de ExeFS).
-- Install exige: `-ConsoleOff`; SHA del NSO = el fijado en el script; SHA completo del original desde
-  `compat_report.json` con el prefijo revisado y el `subsdk4` actual igual a ese SHA; volumen extraíble FAT32/exFAT
-  con `atmosphere`, `Nintendo` y el exefs del título; sys-botbase presente; ningún estado ni copia previos.
+- Install exige: `-ConsoleOff`; SHA del NSO = el fijado en el script; el SHA original COMPLETO fijado en el script
+  (`db172f3cf0deeab7fc14aaa4fd8a4ff9ad423232bba37618d0e94cbceac5dd5c`, sin comparación por prefijo) igual al
+  `subsdk4` actual y al de `compat_report.json` (`slot` subsdk4, `groove_engine` true, `bytes` = tamaño real);
+  `-ExternalCopy`: carpeta fuera de la SD con la copia completa de la SD cuyo `exefs\subsdk4` verifica ese SHA;
+  volumen extraíble FAT32/exFAT con `atmosphere`, `Nintendo` y el exefs del título (su UniqueId/FS/tamaño se guarda
+  en `state.json`); sys-botbase presente; ningún estado ni copia previos.
 - Inventario SHA-256 de exefs, `atmosphere\exefs_patches`, `groove` y `groove-diag` antes de mutar, guardado en
   `state.json` (fase `backing-up` → `installing` → `installed`). Si la sustitución falla, rollback automático al
   original verificado.
-- Restore: verifica la copia del PC; borra el `subsdk4` sólo si es la sonda (o, con fase `installing` y `-Probe`, un
+- Restore: ANTES de tocar nada comprueba que el volumen es el registrado y que exefs (salvo `subsdk4`),
+  exefs_patches, groove y groove-diag son idénticos al inventario; si no, sale sin cambiar nada. Verifica la copia del
+  PC; borra el `subsdk4` sólo si es la sonda (o, con fase `installing` y `-Probe`, un
   prefijo parcial de la sonda); contenido desconocido → no toca nada. Copia el original, verifica SHA y que los cuatro
   árboles son idénticos a antes. Conserva la copia del PC.
 - No crea, modifica ni borra directorios en la SD; ningún borrado recursivo.
@@ -129,8 +161,8 @@ Preparación (PowerShell, disco local; ajustar letras y rutas):
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$zip = "$HOME\Downloads\GE154-phase2-ram-probe-14f6d8f9.zip"
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '<SHA del ZIP entregado aparte>') { throw 'ZIP' }
+$zip = "$HOME\Downloads\GE154-phase2-ram-probe-14f6d8f9-rx.zip"
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '0811FDA616FF69A2EFAACB9EC45E2F9526C444F5D1A0214B49956846E172F678') { throw 'ZIP' }
 $work = Join-Path $HOME ('GE154-' + [guid]::NewGuid().ToString('N')); $kit = "$work\kit"
 Expand-Archive -LiteralPath $zip -DestinationPath $kit
 py -3 -m venv "$work\venv"; $py = "$work\venv\Scripts\python.exe"
@@ -139,11 +171,12 @@ py -3 -m venv "$work\venv"; $py = "$work\venv\Scripts\python.exe"
 $s = "$kit\tools\windows\phase2_inert_probe.ps1"
 ```
 
-1. En la consola: copia JKSV del save de Groove comprobada; copia completa de la SD en el PC; sys-botbase ya
+1. En la consola: copia JKSV del save de Groove comprobada; copia completa de la SD en el PC (p. ej.
+   `D:\GrooveSD-copia`, se pasa como `-ExternalCopy`); sys-botbase ya
    instalado y probado en esta LAN privada. Apagar la consola por completo y sacar la SD.
 2. Instalar y comprobar:
    ```powershell
-   & $s -Action Install -Sd E:\ -Probe "$kit\build\GrooveHT3.nso" -CompatReport "$HOME\Downloads\compat_report.json" -ConsoleOff
+   & $s -Action Install -Sd E:\ -Probe "$kit\build\GrooveHT3.nso" -CompatReport "$HOME\Downloads\compat_report.json" -ExternalCopy D:\GrooveSD-copia -ConsoleOff
    & $s -Action Status -Sd E:\
    ```
 3. En la consola (SD dentro, encendido normal en la emuMMC revisada):
@@ -243,4 +276,17 @@ sin revisión: se informa la cobertura real.
 - A/B y demás perfiles recompilados desde este árbol, idénticos byte a byte a los auditados: A/B real ELF
   `a965d565656c38ea30e03d34e65717821af576b70922f91ddf080f774b4ee1b2` (NSO `032d94c6…`), A/B emulación `49e587b3…`,
   volátil `4b670763…`, persistente `03037371…`. `check_ab_profile_arm64.py`: PASS en real y emulación.
+- T10: AB 31/31, volátil 69/69, persistente 69/69.
+
+## 11. Resultados (2026-11-30, RX post-instalación y preflight; GE-154 7281913524)
+
+- `tools/check_probe_reader.py`: modelo == instalación real de Hakkun en 10 longitudes (39 completa: 296 B del RX
+  difieren del ELF, todos en `groove_probe_backup`); 22 escenarios del lector (3 aceptados, 19 rechazados, cada uno
+  por el motivo esperado).
+- `tools/check_inert_probe_arm64.py`: PASS. `tools/test_decode_stack_probe.py`: 19/19. `unittest discover tools`: 61 OK.
+- `tools/test_phase2_script.py` (pwsh 7.4, SD simulada): 24/24 (nuevos: SHA de otro original en el compat report,
+  tamaño distinto, sin `-ExternalCopy`, copia externa sin `subsdk4` verificado, Restore en otro volumen, cambio ajeno
+  detectado ANTES de restaurar sin tocar nada, SHA completo fijado sin prefijo).
+- Recompilado: sonda NSO `14f6d8f9…` / ELF `bf540522…` idénticos (el motor no cambia, el pin del script se mantiene);
+  A/B real ELF `a965d565…` (NSO `032d94c6…`) y A/B emulación `49e587b3…` idénticos; `check_ab_profile_arm64.py` PASS.
 - T10: AB 31/31, volátil 69/69, persistente 69/69.

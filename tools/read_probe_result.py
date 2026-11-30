@@ -8,10 +8,14 @@ How the block is found:
   2. The RTLD module list is walked from the pinned main/SDK metadata (tools/rtld_observation, bounded, cycle- and
      link-checked); our module is the single node whose MOD0 page starts with the module-name attribute of the
      verified ELF (first 32 bytes of RO: "GrooveHT3.nss").
-  3. The whole mapped RX of that module must be byte-identical to the verified probe ELF (before and after).
-  4. block = module base + st_value(groove_probe) (from the verified ELF .symtab; st_size must be 2736, inside the
+  3. block = module base + st_value(groove_probe) (from the verified ELF .symtab; st_size must be 2736, inside the
      initialised RW segment). The block is read in 128-byte peeks until two consecutive full reads are identical
-     (max 6 reads), then identity, module discovery and RX are checked again.
+     (max 6 reads).
+  4. The whole mapped RX must equal the verified ELF AFTER Hakkun's install of `installed` sites
+     (tools/probe_rx_model.py): the 38 static trampoline backups hold [original w0, B site+4] for installed sites
+     and zero otherwise; every other RX byte is the ELF. The hooked main words are read back too: B to the own
+     entry at each installed trampoline site with the original w1 after it, BL to entry 37 at the call site.
+  5. The block is read again (must be identical), then identity, module discovery and RX are checked again.
 The stable bytes are saved to --out, their SHA-256 printed, and tools/decode_stack_probe.py applied.
 Suspend the game (HOME) before reading so the counters are quiescent; sys-botbase must already be running.
 Exit: decoder exit code (0 PASS-MEASURED, 1 STOP, 3 INCONCLUSIVE, 2 malformed block); 4 = capture rejected.
@@ -30,6 +34,7 @@ from elftools.elf.elffile import ELFFile
 from verify_engine_artifacts import verify
 from rtld_observation import discover
 import decode_stack_probe as dec
+import probe_rx_model as rxm
 
 CHUNK = 128
 
@@ -51,6 +56,7 @@ def capture(query, root, reads=6):
         if symbol['st_size'] != dec.SIZE or not rw['p_vaddr'] <= offset <= rw['p_vaddr'] + rw['p_filesz'] - dec.SIZE:
             raise ValueError("invalid probe block bounds")
         initial = rw.data()[offset - rw['p_vaddr']:offset - rw['p_vaddr'] + dec.SIZE]
+        backup_offset, entries, words = rxm.from_elf(elf, Path(__file__).resolve().parents[1]/'engine/src/sigs.hpp', dec.ORDER)
         marker = ro.data()[:32]
         marker_offset = ro['p_vaddr']
         code = rx.data()
@@ -78,15 +84,17 @@ def capture(query, root, reads=6):
     def region(addr, size):
         return b''.join(peek(addr+pos, min(CHUNK, size-pos)) for pos in range(0, size, CHUNK))
 
-    def fingerprint():
-        if region(base+code_offset, len(code)) != code:
-            raise ValueError("mapped RX differs from verified ELF")
+    def fingerprint(expected_rx, hooked):
+        if region(base+code_offset, len(code)) != expected_rx:
+            raise ValueError("mapped RX differs from the verified ELF + modelled Hakkun backups")
+        for addr, word in sorted(hooked.items()):
+            if struct.unpack('<I', peek(addr, 4))[0] != word:
+                raise ValueError("hooked main word at main+%#x differs from the model" % (addr - main))
 
     main = identity()
     base = discover(query, main, marker_offset, marker)
     if base == main or base+max(code_offset+len(code), offset+dec.SIZE) > 1 << 39:
         raise ValueError("module range mismatch")
-    fingerprint()
     previous, stable = None, None
     for _ in range(reads):
         current = region(base+offset, dec.SIZE)
@@ -96,13 +104,22 @@ def capture(query, root, reads=6):
         previous = current
     if stable is None:
         raise ValueError("block kept changing: suspend the game (HOME) and read again")
-    fingerprint()
-    if identity() != main or discover(query, main, marker_offset, marker) != base:
-        raise ValueError("unstable process or module")
     # static parts must still equal the verified ELF image (only installed/status/records change at run time)
     if stable[:20] != initial[:20] or stable[28:224] != initial[28:224] or stable[2720:] != initial[2720:]:
         raise ValueError("block header/offsets/tail differ from the verified ELF")
+    installed, status = struct.unpack_from('<II', stable, 20)
+    if installed > len(dec.ORDER):
+        raise ValueError("installed out of range")
+    expected_rx, hooked = rxm.expected(code, code_offset, backup_offset, entries, words, installed, main, base, status)
+    fingerprint(expected_rx, hooked)
+    if region(base+offset, dec.SIZE) != stable:
+        raise ValueError("block changed after the stable read: suspend the game (HOME) and read again")
+    fingerprint(expected_rx, hooked)
+    if identity() != main or discover(query, main, marker_offset, marker) != base:
+        raise ValueError("unstable process or module")
     return stable, dict(module_base=hex(base), block_address=hex(base+offset), block_offset=hex(offset),
+                        installed=installed, rx_backups_checked=sum(1 for i in range(installed) if i != rxm.PERFECT),
+                        main_words_checked=len(hooked),
                         elf_sha256=manifest['artifacts']['GrooveHT3.nss']['sha256'],
                         nso_sha256=manifest['artifacts']['GrooveHT3.nso']['sha256'])
 
