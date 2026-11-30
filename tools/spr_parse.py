@@ -708,3 +708,112 @@ def part_matrix(sx: float, sy: float, rot: float, tx: float, ty: float) -> List[
 def apply_matrix(m: Sequence[float], x: float, y: float) -> Tuple[float, float]:
     """Transform a 2D point with a 12-float column-major 4x3 matrix."""
     return (m[0] * x + m[3] * y + m[9], m[1] * x + m[4] * y + m[10])
+
+
+def identity_matrix() -> List[float]:
+    return [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+
+
+def mul_matrix(a: Sequence[float], b: Sequence[float]) -> List[float]:
+    """Native 0x4F1470(A, B, out): out = B·A (A applied first, column vectors)."""
+    def col(m, j):
+        return (m[j * 3], m[j * 3 + 1], m[j * 3 + 2])
+
+    def mul3(m, x, y, z):
+        return (
+            m[0] * x + m[3] * y + m[6] * z,
+            m[1] * x + m[4] * y + m[7] * z,
+            m[2] * x + m[5] * y + m[8] * z,
+        )
+
+    out: List[float] = []
+    for j in range(3):
+        x, y, z = col(a, j)
+        cx, cy, cz = mul3(b, x, y, z)
+        out.extend((cx, cy, cz))
+    # translation: B * (A.t, 1)
+    tx, ty, tz = col(a, 3)
+    cx, cy, cz = mul3(b, tx, ty, tz)
+    out.extend((cx + b[9], cy + b[10], cz + b[11]))
+    return out
+
+
+def compose_world(*mats: Sequence[float]) -> List[float]:
+    """Compose a world chain in the 0x4F6EE0 application order (first applied first).
+
+    Official walk: root (mgr+0x2878) → obj+0x128 → obj+0x130 → local obj+8
+    → obj+0x138 → obj+0x88, then the part TRS. Each step is 0x4F4FE0 /
+    0x4F1470, i.e. later · earlier. With identity parents this equals the
+    last (part) matrix.
+    """
+    w = identity_matrix()
+    for m in mats:
+        w = mul_matrix(w, m)
+    return w
+
+
+def local_corners(width: float, height: float) -> List[Tuple[float, float]]:
+    """Axis-aligned corners around the part origin (rect centre), no Y flip.
+
+    Order: BL, BR, TR, TL in local (x right, y as stored). Official vfunc
+    0xA8 winding was not traced; these are the hit-test half-extents.
+    """
+    hw, hh = width * 0.5, height * 0.5
+    return [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+
+
+def world_quad(sx: float, sy: float, rot: float, tx: float, ty: float,
+               width: float, height: float,
+               parents: Sequence[Sequence[float]] = ()) -> Dict[str, Any]:
+    """World vertices of one part, parents applied before the local TRS."""
+    local = part_matrix(sx, sy, rot, tx, ty)
+    world = compose_world(*(list(parents) + [local]))
+    verts = [apply_matrix(world, x, y) for x, y in local_corners(width, height)]
+    return {
+        "local_matrix": local,
+        "world_matrix": world,
+        "corners": [{"x": x, "y": y} for x, y in verts],
+    }
+
+
+def uv_atlas(rect: Dict[str, Any]) -> Dict[str, Any]:
+    """Atlas UV box as stored (Y+ down in the atlas). No CPU-side V flip.
+
+    0x4F5320 / 0x4F5440 pass (x, y, w, h) unchanged to vfunc 0xA8. A
+    secondary UV matrix at the runtime object (+0x288, 0x4FF6C4) adds
+    translation (cx, -cy) with cx=x+w/2, cy=y+h/2 — a Y negation of the
+    atlas centre only, not of world (tx, ty).
+    """
+    x, y, w, h = float(rect["x"]), float(rect["y"]), float(rect["w"]), float(rect["h"])
+    return {
+        "x": x, "y": y, "w": w, "h": h,
+        "u0": x, "v0": y, "u1": x + w, "v1": y + h,
+        "atlas_centre": {"x": x + w * 0.5, "y": y + h * 0.5},
+        "uv_matrix_translation": {"x": x + w * 0.5, "y": -(y + h * 0.5)},
+    }
+
+
+def compose_sprite_layer(sprite: Dict[str, Any], rect: Dict[str, Any],
+                         *, draw_index: int,
+                         parents: Sequence[Sequence[float]] = ()) -> Dict[str, Any]:
+    """Sanitized one-layer trace: TRS, UV, world quad, no pixels."""
+    q = world_quad(sprite["f1"], sprite["f2"], sprite["rotation_rad"],
+                   sprite["x"], sprite["y"], float(rect["w"]), float(rect["h"]),
+                   parents)
+    return {
+        "draw_index": draw_index,
+        "sprite_index": sprite.get("index"),
+        "rect_index": sprite.get("rect_index"),
+        "dummy": bool(rect.get("dummy_sentinel") or sprite.get("rect_is_dummy_sentinel")),
+        "sx": sprite["f1"],
+        "sy": sprite["f2"],
+        "rot": sprite["rotation_rad"],
+        "tx": sprite["x"],
+        "ty": sprite["y"],
+        "w": rect["w"],
+        "h": rect["h"],
+        "w6": sprite.get("w6"),
+        "w8": sprite.get("w8"),
+        "uv": uv_atlas(rect),
+        **q,
+    }

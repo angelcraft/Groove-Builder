@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 import unittest
@@ -16,7 +17,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from spr_parse import (  # noqa: E402
-    DUMMY_RECT, SprError, SprFile, apply_matrix, build_synthetic_jump, part_matrix, play_at, sample_clip,
+    DUMMY_RECT, SprError, SprFile, apply_matrix, build_synthetic_jump, compose_world, identity_matrix,
+    local_corners, mul_matrix, part_matrix, play_at, sample_clip, world_quad,
 )
 
 
@@ -173,6 +175,59 @@ class UnicornSprTests(unittest.TestCase):
                 self.assertAlmostEqual(a, b, places=4, msg=str(c))
             # identity flag is set only for the exact identity
             self.assertEqual(flag, 1 if c == (1.0, 1.0, 0.0, 0.0, 0.0) else 0)
+
+    def test_native_mul_and_world_quads_match_host(self):
+        from spr_harness import Harness
+        h = Harness(self.image)
+        a = part_matrix(1, 1, 0, 10, 0)
+        b = part_matrix(1, 1, math.pi / 2, 0, 0)
+        native = h.mul_matrix(a, b)
+        host = mul_matrix(a, b)
+        for x, y in zip(native, host):
+            self.assertAlmostEqual(x, y, places=5)
+        nx, ny = apply_matrix(native, 0, 0)
+        self.assertAlmostEqual(nx, 0.0, places=5)
+        self.assertAlmostEqual(ny, 10.0, places=5)
+        cases = [
+            (1.0, 1.0, 0.15229836106300354, 76.39697265625, 42.263458251953125, 113.0, 80.0),
+            (1.0, 1.0, 0.06846420466899872, -2.05466365814209, 190.9981231689453, 278.0, 298.0),
+            (2.770700693130493, 0.3609195351600647, 0.0, 0.0, 0.0, 117.0, 117.0),
+        ]
+        for sx, sy, rot, tx, ty, width, height in cases:
+            local, _ = h.part_matrix(sx, sy, rot, tx, ty)
+            for u, v in zip(local, part_matrix(sx, sy, rot, tx, ty)):
+                self.assertAlmostEqual(u, v, places=4)
+            world = compose_world(identity_matrix(), local)
+            for u, v in zip(world, local):
+                self.assertAlmostEqual(u, v, places=5)
+            q = world_quad(sx, sy, rot, tx, ty, width, height)
+            for (lx, ly), corner in zip(local_corners(width, height), q["corners"]):
+                px, py = h.xform_point(world, lx, ly)
+                self.assertAlmostEqual(px, corner["x"], places=4)
+                self.assertAlmostEqual(py, corner["y"], places=4)
+
+
+class JumpComposeTests(unittest.TestCase):
+    def test_body_and_limbs_coexist_in_group_55_model(self):
+        # Sanitized TRS from official Jump group 55 (channel 83). Body is present.
+        layers = [
+            ("limb_a", 47, 113, 80, 0.15229836106300354, 76.39697265625, 42.263458251953125),
+            ("mid", 38, 186, 111, 0.06846420466899872, 22.776580810546875, 180.3063507080078),
+            ("body", 37, 278, 298, 0.06846420466899872, -2.05466365814209, 190.9981231689453),
+            ("limb_b", 46, 74, 84, -0.22733736038208008, -69.49746704101562, 38.31370544433594),
+        ]
+        self.assertEqual([n for n, *_ in layers], ["limb_a", "mid", "body", "limb_b"])
+        _, _, w, h, rot, tx, ty = layers[2]
+        # Unrotated, the body edge sits at ty-h/2 ~ 42, meeting the limb centres.
+        self.assertAlmostEqual(ty - h / 2, 42.0, places=0)
+        q = world_quad(1.0, 1.0, rot, tx, ty, w, h)
+        ys = [c["y"] for c in q["corners"]]
+        self.assertLess(min(ys), 42.0)
+        self.assertGreater(max(ys), 300.0)
+
+    def test_identity_parents_leave_local_unchanged(self):
+        m = part_matrix(1, 1, 0.3, 10, 20)
+        self.assertEqual(compose_world(identity_matrix(), identity_matrix(), m), m)
 
 
 if __name__ == "__main__":

@@ -321,3 +321,17 @@ Abierto:
 - Pivot (`0x4F86A0`): the centre of the atlas rect (half-extents); (tx, ty) places that centre. Inverse: subtract t, rotate −rot, divide by s.
 - World composition (`0x4F6EE0`): mgr+0x2878 root → obj+0x128 → obj+0x130 → local obj+8 (`0x4FE2E0`, dirty/mask) → obj+0x138 → obj+0x88.
 - Frequency: dt is a fixed 1.0 per step. Present `0x511130` → `0xA62910` with interval `1 & ~(flags>>2)` (normally 1 = vsync); the window builder also sets interval 1 (`0xA64F10`). There is no 60/1/60 constant and no accumulator, so it runs one step per presented frame and slows down rather than skipping frames. The virtual-dispatch link from the main loop was not fully traced.
+
+## Jump composition (t184u)
+
+Full per-key traces (sanitized, no pixels) are in `JUMP_SANITIZED.json` → `jump_composition`. Host helpers: `mul_matrix`, `compose_world`, `world_quad`, `uv_atlas`. Native cross-check: `test_native_mul_and_world_quads_match_host`.
+
+- **Actors.** Three links named Jump, all flags 0: 18 starts the dummy property chain 70→69 (loop); 52 and 53 are duplicate starts of the visible pose chain 83→81→82 (loop). Body and limbs are not on separate channels; they coexist in the same group.
+- **Visible sequence.** 83 (12, group 55, 4 layers) → 81 (8, groups 53/54/53, 5 layers) → 82 (18, eight keys over groups 52–54, then loop). Group 55 already includes the body: draw order 0=rect 47 (113×80), 1=rect 38 (186×111), 2=rect 37 (278×298 body), 3=rect 46 (74×84). Groups 51–54 add rect 49 last (117×117 at the origin, scale 2.7707×0.3609, w6=1, w8=100 — likely a shadow with alpha 100/255). A blank body is not a missing part in group 55.
+- **Draw order.** Layers are listed in group sprite order (index 0 first). A reverse walk was not found; do not reverse without evidence.
+- **World chain.** Under identity root/parents/local-node (mgr+0x2878, obj+0x128/0x130/0x8/0x138/0x88), world = part T·R·S. Runtime parent pointers were not reconstructed (no live scene). Native 0x4F1470 / 0x4F4F40 match the host multiply and corner transforms, including the Jump pose values.
+- **Quad.** Corners are ±(w/2, h/2) around the part origin (order BL, BR, TR, TL). No global Y flip of (tx, ty) or of those corners. Unrotated, the body edge of group 55 sits at ty−h/2 ≈ 42 and meets the limb centres.
+- **UV.** Atlas (x, y, w, h) as stored (Y+ down) is passed to vfunc 0xA8 by `0x4F5320` / `0x4F5440` with no CPU V flip. Dummy rects (x+w < 0) are skipped. A secondary UV matrix at the runtime object (+0x288, setup at `0x4FF6C4`) adds translation (cx, −cy) of the atlas centre only — the only official Y negation found. Do not apply a global Y flip to world positions without further evidence.
+- **Group 20 / link 18.** Dummy-only (not drawn). rec20 `(ref0=20, ref1=-1, mode 0)` looks up child node id 20 on `obj+0xA8`. At t=6..12 the dummy translation is (0, 150). That is a candidate parent hop, not proven without runtime parent pointers.
+- **Channel 82 rec20.** `(ref0=38, ref1=96)` and `(36, 93)`, mode 0, ref1 ≥ 0: `0x4F3DE0` writes `*out = ref1` (ids 96 and 93). Additional children for the loop, not the body of the first pose.
+- **Frequency limit (from 7283790379).** dt=1 and present interval=1 are confirmed by static analysis; a 1:1 step/present relationship and slowdown-under-load remain hypotheses until virtual dispatch is closed or measured.

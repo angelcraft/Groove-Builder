@@ -54,6 +54,8 @@ FN_GET_REC20 = 0x4F2B70         # 20-byte record, stride 0x14, ptrs[4]
 FN_GET_CHANNEL = 0x4F2BA0       # 112-byte channel, stride 0x70, ptrs[6]
 FN_FIND_ANIM = 0x4F3340         # name table 3, strcmp via PLT 0xA65FB0
 FN_PART_MATRIX = 0x4F4950        # part TRS (axis char in w1, sx, sy, rot, tx, ty in s0..s4)
+FN_MUL_MATRIX = 0x4F1470         # out=x8 = B·A (A=x0, B=x1)
+FN_XFORM_POINT = 0x4F4F40        # out=x0 from in=x1 (vec2) and matrix=x2
 SINF_PLT = 0xA65E80
 COSF_PLT = 0xA65E70
 STRCMP_PLT = 0xA65FB0
@@ -182,6 +184,25 @@ class Harness:
         self.call_f(FN_PART_MATRIX, x=(out, ord("z")), s=(sx, sy, rot, tx, ty))
         raw = self.rd(out, 0x34)
         return list(struct.unpack("<12f", raw[:48])), raw[0x30]
+
+    def mul_matrix(self, a, b):
+        """Run 0x4F1470(A, B, out) and return the 12 floats."""
+        from unicorn.arm64_const import UC_ARM64_REG_X8
+        pa, pb, out = self.alloc(0x40, 0xCC), self.alloc(0x40, 0xCC), self.alloc(0x40, 0xCC)
+        def put(addr, m):
+            self.mu.mem_write(addr, struct.pack("<12fB", *m, 0))
+        put(pa, a); put(pb, b)
+        self.mu.reg_write(UC_ARM64_REG_X8, out)
+        self.call(FN_MUL_MATRIX, x0=pa, x1=pb)
+        return list(struct.unpack("<12f", self.rd(out, 48)))
+
+    def xform_point(self, matrix, x, y):
+        """Run 0x4F4F40 and return the transformed (x, y)."""
+        vin, vout, pm = self.alloc(16, 0), self.alloc(16, 0), self.alloc(0x40, 0xCC)
+        self.mu.mem_write(vin, struct.pack("<2f", x, y))
+        self.mu.mem_write(pm, struct.pack("<12fB", *matrix, 0))
+        self.call(FN_XFORM_POINT, x0=vout, x1=vin, x2=pm)
+        return struct.unpack("<2f", self.rd(vout, 8))
 
     def load_spr(self, data: bytes) -> int:
         ptr = self.alloc(len(data) + 0x40)
