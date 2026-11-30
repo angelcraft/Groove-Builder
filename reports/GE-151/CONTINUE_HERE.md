@@ -561,3 +561,11 @@ con los marcos SDK reales, y la prueba física (no autorizada; copia JKSV previa
 - El motor A/B no cambia (artefactos idénticos).
 - Pendiente: autorización del propietario para la fase 2 física (JKSV antes), devolución de `stack_probe.bin` y
   decisión GO/STOP. Después, la fase 3 (A/B volátil `a965d565…`).
+
+Desde d01ec0c: KIT_AB_GE155_WINDOWS.md documenta GE-155 27fa78a y el kit
+1.2.0, inventario fuera de la SD, recuperación y retirada. Ensayo CLI en
+directorio temporal de Linux: seis archivos inventariados correctos, mutex
+presente, cero problemas; retirada root_removed=true, kept=[], sin cleanup
+pendiente. PowerShell y hardware no ejecutados. Handoff RAM-only solicitado
+a Grokki en #9/7281315382; esperar SHA y verificador corregidos antes de
+integrar. No usar el perfil con pintado/volcado de d01ec0c.
