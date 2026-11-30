@@ -1,3 +1,4 @@
+import { readSprResources, writeSprResources } from '../engine/sprLocalResources.ts';
 import { useEffect, useRef, useState } from 'react';
 import { parseNativeSpr, sampleNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
 import type { Timeline } from '../engine/gtfEngine.ts';
@@ -15,27 +16,48 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
   const synchronized = unitsPerBeat !== '' && Number(unitsPerBeat) > 0 && cue;
   const sampleTime = synchronized ? (currentTick - cue.tick) / TPB * Number(unitsPerBeat) : time;
 
-  async function load(files: FileList | null) {
+  const [resourceStatus, setResourceStatus] = useState('');
+  const importVersion = useRef(0);
+
+  async function load(files: Iterable<File> | null, persist = true) {
     if (!files) return;
+    const version = ++importVersion.current;
     setError('');
     try {
-      for (const file of Array.from(files)) {
-        if (/\.spr$/i.test(file.name)) {
-          if (file.size > 16*1024*1024) throw Error('SPR exceeds 16 MiB');
-          const parsed = parseNativeSpr(await file.arrayBuffer());
-          setSpr(parsed); setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]); setTime(0);
-        } else if (/\.png$/i.test(file.name)) {
-          if (file.size > 32*1024*1024) throw Error('Atlas exceeds 32 MiB');
-          const url = URL.createObjectURL(file);
-          try {
-            const image = new Image(); image.src = url; await image.decode();
-            if (image.width > 4096 || image.height > 4096) throw Error('Atlas exceeds 4096 pixels');
-            setAtlas(image);
-          } finally { URL.revokeObjectURL(url); }
-        }
-      }
-    } catch (e) { setError(String(e)); }
+      const selected = Array.from(files);
+      const sprite = selected.find(f => /\.spr$/i.test(f.name));
+      const png = selected.find(f => /\.png$/i.test(f.name));
+      if (!sprite || !png) throw Error('Select both the original SPR and its decoded PNG atlas.');
+      if (sprite.size > 16*1024*1024 || png.size > 32*1024*1024)
+        throw Error('SPR or atlas exceeds the local import size limit');
+      const parsed = parseNativeSpr(await sprite.arrayBuffer());
+      const url = URL.createObjectURL(png);
+      const image = new Image();
+      try {
+        image.src = url;
+        await image.decode();
+        if (image.width > 4096 || image.height > 4096) throw Error('Atlas exceeds 4096 pixels');
+      } finally { URL.revokeObjectURL(url); }
+      if (version !== importVersion.current) return;
+      if (persist) await writeSprResources({sprite, atlas: png});
+      if (version !== importVersion.current) return;
+      setSpr(parsed); setAtlas(image);
+      setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]);
+      setTime(0);
+      setResourceStatus('Local SPR and atlas saved on this device. They reload when the editor opens.');
+    } catch (e) {
+      if (version === importVersion.current) setError(String(e));
+    }
   }
+
+  useEffect(() => {
+    let active = true;
+    void readSprResources().then(resources => {
+      if (active && resources && importVersion.current === 0)
+        void load([resources.sprite, resources.atlas], false);
+    }).catch(e => { if (active) setError('Local resource storage unavailable: ' + String(e)); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
@@ -72,7 +94,14 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
     <summary>Original SPR pose inspector</summary>
     <p className="my-2">Load a local SPR and decoded PNG atlas. Pose centering is provisional.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
-    <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files); e.target.value='';}} />
+    <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />
+    {resourceStatus && <p role="status" className="my-2">{resourceStatus}</p>}
+    {spr && <button type="button" onClick={() => {
+      ++importVersion.current;
+      void writeSprResources().then(() => {
+        setSpr(undefined); setAtlas(undefined); setResourceStatus('Local SPR resources removed.');
+      }).catch(e => setError(String(e)));
+    }}>Forget local SPR resources</button>}
     {spr && <div className="flex flex-wrap gap-2 my-2">
       <select className="bg-slate-800" value={name} onChange={e=>setName(e.target.value)}>
         {spr.names.map((n,i)=><option key={i}>{n}</option>)}
