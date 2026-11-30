@@ -28,3 +28,8 @@ __pycache__/
 subsdk4
 romfs/
 *.nss
+
+# Flat NSO memory images (private). Never commit.
+*.img
+main.img
+re_main.img
