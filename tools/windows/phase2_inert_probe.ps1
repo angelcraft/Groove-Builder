@@ -1,5 +1,11 @@
 <#
 GE-154 phase 2 (Grok): RAM-only INERT stack probe. Install / Collect (sys-botbase) / Restore / Status.
+Phase 3 (-Profile AB): the same module transaction for the reviewed volatile A/B NSO (pinned below). In AB mode
+groove-diag must be ABSENT at Install and again at Restore (GE-155 diag-install/diag-uninstall own it; this script
+never touches it), sys-botbase is not needed, Collect is refused, and the state lives in a NEW folder
+(%USERPROFILE%\GrooveCompat\phase3-ab) so the phase-2 backup is kept untouched.
+  AB Install : .\phase2_inert_probe.ps1 -Profile AB -Action Install -Sd E:\ -Module <kit>\build\GrooveHT3.nso -CompatReport <compat_report.json> -ExternalCopy <full SD copy> -ConsoleOff
+  AB Restore : .\phase2_inert_probe.ps1 -Profile AB -Action Restore -Sd E:\ -ConsoleOff      (after GE-155 diag-uninstall)
 The probe writes NOTHING to the SD card. The only file this script ever changes is
   <SD>\atmosphere\contents\0100D9F01D474000\exefs\subsdk4
 (replaced by the probe; the original is backed up on the PC and restored byte-for-byte). It never creates, edits or
@@ -20,7 +26,8 @@ State and backup: -StateDir (default $env:USERPROFILE\GrooveCompat\phase2-ram); 
 param(
   [Parameter(Mandatory = $true)][ValidateSet('Install', 'Collect', 'Restore', 'Status')][string]$Action,
   [string]$Sd,
-  [string]$Probe,
+  [ValidateSet('Probe', 'AB')][string]$Profile = 'Probe',
+  [Alias('Module')][string]$Probe,
   [string]$CompatReport,
   [string]$ExternalCopy,
   [string]$Kit,
@@ -31,8 +38,13 @@ param(
   [string]$StateDir = $(if ($env:USERPROFILE) { [IO.Path]::Combine($env:USERPROFILE, 'GrooveCompat', 'phase2-ram') } else { '' })
 )
 $ErrorActionPreference = 'Stop'
+if ($Profile -eq 'AB' -and -not $PSBoundParameters.ContainsKey('StateDir') -and $env:USERPROFILE) {
+  $StateDir = [IO.Path]::Combine($env:USERPROFILE, 'GrooveCompat', 'phase3-ab') }
 $Title = '0100D9F01D474000'
 $ProbeSha = '14f6d8f9e8ff1be4bd6877b4882a8e48b022d9c0e2af7bd3871e05acd81eacf8'          # SHA-256 of the private probe NSO (build\GrooveHT3.nso of the reviewed kit)
+$AbSha = '032d94c61c4a642472ba57bb700b8c1f104cbe013c674acdf23438e70f470a65'             # SHA-256 of the private volatile A/B NSO (ELF a965d565...)
+$Pin = if ($Profile -eq 'AB') { $AbSha } else { $ProbeSha }
+$What = if ($Profile -eq 'AB') { 'A/B module' } else { 'probe' }
 $OriginalSha = 'db172f3cf0deeab7fc14aaa4fd8a4ff9ad423232bba37618d0e94cbceac5dd5c'  # reviewed engine in subsdk4 (GE-154)
 $BotbaseTid = '430000000000000B'      # sys-botbase sysmodule title id (checked, never installed)
 function Fail([string]$m) { Write-Host "ABORT: $m" -ForegroundColor Red; exit 2 }
@@ -92,10 +104,11 @@ function Botbase($root) {
   $b = J $root "atmosphere\contents\$BotbaseTid"
   return [ordered]@{ exefs = (Test-Path -LiteralPath (J $b 'exefs.nsp')); boot2 = (Test-Path -LiteralPath (J $b 'flags\boot2.flag')) }
 }
-function CheckAfter($P, $before, [string]$slotExpected) {
+function CheckAfter($P, $before, [string]$slotExpected, [switch]$SkipDiag) {
   $now = Snapshot $P
   $before = Norm $before
   foreach ($k in $P.trees.Keys) {
+    if ($SkipDiag -and $k -eq 'diag') { continue }  # Status only, AB profile: groove-diag belongs to GE-155 meanwhile
     $ref = Norm $before[$k]
     if ($k -eq 'exefs') { if ($slotExpected) { $ref['subsdk4'] = $slotExpected } else { $ref.Remove('subsdk4') } }
     if (-not (SameTree $now[$k] $ref)) { return "tree '$k' differs from the recorded inventory" }
@@ -110,7 +123,7 @@ function SaveState($s) { New-Item -ItemType Directory -Force -Path $StateDir | O
 switch ($Action) {
   'Install' {
     if (-not $ConsoleOff) { Fail 'power the Switch off completely, take the card out, then pass -ConsoleOff' }
-    if ($ProbeSha -notmatch '^[0-9a-f]{64}$') { Fail 'this script copy has no pinned probe SHA-256' }
+    if ($Pin -notmatch '^[0-9a-f]{64}$' -or $Pin -eq $OriginalSha -or $ProbeSha -eq $AbSha) { Fail "this script copy has no valid pinned $What SHA-256" }
     if (Test-Path -LiteralPath $State) { Fail "an install is already recorded in $State; run -Action Restore first" }
     if (Test-Path -LiteralPath $Backup) { Fail "$Backup already exists; move it away (keep it!) before a new install" }
     if (-not $CompatReport) { Fail '-CompatReport <compat_report.json> is required (reviewed inventory of this SD)' }
@@ -119,28 +132,30 @@ switch ($Action) {
     if (([string]$rep.sha256).ToLowerInvariant() -ne $orig -or $rep.slot -ne 'subsdk4' -or $rep.groove_engine -ne $true) {
       Fail "compat report does not describe the reviewed engine $orig in subsdk4" }
     if (-not $ExternalCopy) { Fail '-ExternalCopy <folder with a full copy of this SD on the PC> is required' }
-    if (-not $Probe -or (Sha $Probe) -ne $ProbeSha) { Fail "-Probe must be the reviewed probe NSO (SHA-256 $ProbeSha)" }
+    if (-not $Probe -or -not (Test-Path -LiteralPath $Probe) -or (Sha $Probe) -ne $Pin) { Fail "-Probe/-Module must be the reviewed $What NSO (SHA-256 $Pin)" }
     $P = SdPaths
     $ext = (Resolve-Path -LiteralPath $ExternalCopy).Path
     if ($ext.StartsWith($P.root, [StringComparison]::OrdinalIgnoreCase)) { Fail '-ExternalCopy must not be on the SD card' }
     $extSlot = J $ext "atmosphere\contents\$Title\exefs\subsdk4"
     if (-not (Test-Path -LiteralPath $extSlot) -or (Sha $extSlot) -ne $orig) { Fail "external copy has no verified subsdk4 ($extSlot)" }
     $bb = Botbase $P.root
-    if (-not $bb.exefs) { Fail "sys-botbase not found (atmosphere\contents\$BotbaseTid\exefs.nsp); install and test it yourself first" }
+    if ($Profile -eq 'AB') {
+      if (Test-Path -LiteralPath $P.trees.diag) { Fail 'groove-diag already exists on the SD; GE-155 needs it absent before the A/B install (keep it, do not delete it by hand)' }
+    } elseif (-not $bb.exefs) { Fail "sys-botbase not found (atmosphere\contents\$BotbaseTid\exefs.nsp); install and test it yourself first" }
     if (-not (Test-Path -LiteralPath $P.slot)) { Fail 'exefs\subsdk4 is missing; this SD is not the reviewed state' }
     $cur = Sha $P.slot
     if ($cur -ne $orig) { Fail "exefs\subsdk4 is $cur, not the reviewed engine $orig" }
     if ((Get-Item -LiteralPath $P.slot).Length -ne [long]$rep.bytes) { Fail 'subsdk4 size differs from the compat report' }
     $volume = VolumeId $P.root
     $before = Snapshot $P
-    SaveState ([ordered]@{ version = 2; phase = 'backing-up'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
+    SaveState ([ordered]@{ version = 2; phase = 'backing-up'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $Pin; profile = $Profile; before = $before })
     [IO.File]::Copy($P.slot, $Backup, $false)
     if ((Sha $Backup) -ne $orig) { Fail 'backup copy does not verify; nothing on the SD was changed' }
-    SaveState ([ordered]@{ version = 2; phase = 'installing'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
+    SaveState ([ordered]@{ version = 2; phase = 'installing'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $Pin; profile = $Profile; before = $before })
     try {
       [IO.File]::Delete($P.slot)
       [IO.File]::Copy($Probe, $P.slot, $false)
-      if ((Sha $P.slot) -ne $ProbeSha) { throw 'installed subsdk4 does not verify' }
+      if ((Sha $P.slot) -ne $Pin) { throw 'installed subsdk4 does not verify' }
     } catch {
       Write-Host "copy failed ($_): rolling back to the original" -ForegroundColor Yellow
       if ((Test-Path -LiteralPath $P.slot) -and (Sha $P.slot) -ne $orig) { [IO.File]::Delete($P.slot) }  # partial/foreign copy
@@ -149,13 +164,15 @@ switch ($Action) {
       Remove-Item -LiteralPath $State
       Fail 'install rolled back; SD holds the original subsdk4 again (backup kept)'
     }
-    $diff = CheckAfter $P $before $ProbeSha
+    $diff = CheckAfter $P $before $Pin
     if ($diff) { Fail "$diff; run -Action Restore" }
-    SaveState ([ordered]@{ version = 2; phase = 'installed'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $ProbeSha; before = $before })
-    Write-Host "INSTALLED RAM-only probe $ProbeSha (original $orig backed up to $Backup)" -ForegroundColor Green
-    Write-Host "sys-botbase on SD: exefs.nsp=$($bb.exefs) boot2.flag=$($bb.boot2). Eject the card safely."
+    SaveState ([ordered]@{ version = 2; phase = 'installed'; when = (Get-Date).ToString('s'); sd = $P.root; volume = $volume; external_copy = $ext; original_sha256 = $orig; probe_sha256 = $Pin; profile = $Profile; before = $before })
+    Write-Host "INSTALLED $What $Pin (original $orig backed up to $Backup)" -ForegroundColor Green
+    if ($Profile -eq 'AB') { Write-Host 'Next: GE-155 diag-install of the A/B tree, then diag-status. Eject the card safely only after that.' }
+    else { Write-Host "sys-botbase on SD: exefs.nsp=$($bb.exefs) boot2.flag=$($bb.boot2). Eject the card safely." }
   }
   'Collect' {
+    if ($Profile -eq 'AB') { Fail 'Collect is the phase-2 probe reader; A/B logs are collected by GE-155 diag-uninstall --collect-dir' }
     if (-not $Kit -or -not $Python -or -not $Ip) { Fail '-Kit, -Python and -Ip are required' }
     if ((Sha (J $Kit 'build\GrooveHT3.nso')) -ne $ProbeSha) { Fail 'kit NSO is not the reviewed probe' }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
@@ -172,7 +189,11 @@ switch ($Action) {
     if (-not $ConsoleOff) { Fail 'power the Switch off completely, take the card out, then pass -ConsoleOff' }
     if (-not (Test-Path -LiteralPath $State)) { Fail "no install recorded in $State" }
     $st = Get-Content -LiteralPath $State -Raw | ConvertFrom-Json
+    $stProfile = if ($st.profile) { [string]$st.profile } else { 'Probe' }
+    if ($stProfile -ne $Profile) { Fail "the recorded install is profile $stProfile; rerun with -Profile $stProfile" }
+    if ($st.probe_sha256 -ne $Pin) { Fail 'recorded module SHA differs from this script pin; not touching the card' }
     $P = SdPaths
+    if ($Profile -eq 'AB' -and (Test-Path -LiteralPath $P.trees.diag)) { Fail 'groove-diag is still on the SD: run GE-155 diag-uninstall (with --collect-dir) first; nothing changed' }
     if ((VolumeId $P.root) -ne $st.volume) { Fail 'this is not the card recorded at Install (volume id differs); not touching it' }
     if ((Sha $Backup) -ne $st.original_sha256) { Fail 'PC backup does not verify; do not boot; keep the card' }
     $cur0 = if (Test-Path -LiteralPath $P.slot) { Sha $P.slot } else { $null }
@@ -184,28 +205,29 @@ switch ($Action) {
       elseif ($cur -eq $st.original_sha256) { }
       elseif ($st.phase -eq 'installing' -and $Probe -and (Sha $Probe) -eq $st.probe_sha256 -and (IsPrefixOf $P.slot $Probe)) {
         Write-Host 'partial probe copy found (interrupted install): removing it' -ForegroundColor Yellow; [IO.File]::Delete($P.slot) }
-      else { Fail "exefs\subsdk4 is ${cur}: neither probe nor original (pass -Probe if an install was interrupted). Not touching it" }
+      else { Fail "exefs\subsdk4 is ${cur}: neither probe nor original (pass -Probe/-Module if an install was interrupted). Not touching it" }
     }
     if (-not (Test-Path -LiteralPath $P.slot)) { [IO.File]::Copy($Backup, $P.slot, $false) }
     if ((Sha $P.slot) -ne $st.original_sha256) { Fail 'restored subsdk4 does not verify' }
     $diff = CheckAfter $P $st.before $st.original_sha256
     if ($diff) { Fail "$diff; keep evidence, do not boot" }
     Move-Item -LiteralPath $State -Destination ($State + '.restored-' + (Get-Date).ToString('yyyyMMdd_HHmmss'))
-    Write-Host "RESTORED: subsdk4 = original $($st.original_sha256); exefs, exefs_patches, groove, groove-diag identical to before" -ForegroundColor Green
+    Write-Host "RESTORED: subsdk4 = original $($st.original_sha256); exefs, exefs_patches, groove identical to before; groove-diag $(if ($Profile -eq 'AB') { 'absent' } else { 'identical' })" -ForegroundColor Green
     Write-Host "The PC backup $Backup is kept; delete it yourself only after a normal boot."
   }
   'Status' {
     $P = SdPaths
     $cur = if (Test-Path -LiteralPath $P.slot) { Sha $P.slot } else { 'absent' }
     $st = if (Test-Path -LiteralPath $State) { Get-Content -LiteralPath $State -Raw | ConvertFrom-Json } else { $null }
-    $kind = if ($cur -eq $ProbeSha) { 'PROBE' } elseif ($st -and $cur -eq $st.original_sha256) { 'ORIGINAL' } elseif ($cur -eq $OriginalSha) { 'ORIGINAL (reviewed, no state)' } else { 'UNKNOWN' }
+    $kind = if ($cur -eq $ProbeSha) { 'PROBE' } elseif ($cur -eq $AbSha) { 'A/B MODULE' } elseif ($st -and $cur -eq $st.original_sha256) { 'ORIGINAL' } elseif ($cur -eq $OriginalSha) { 'ORIGINAL (reviewed, no state)' } else { 'UNKNOWN' }
     Write-Host "subsdk4: $cur ($kind)"
     Write-Host "recorded state: $(if ($st) { $st.phase } else { 'none' })"
+    Write-Host "profile: $Profile; state dir: $StateDir; groove-diag present: $(Test-Path -LiteralPath $P.trees.diag)"
     $bb = Botbase $P.root; Write-Host "sys-botbase on SD: exefs.nsp=$($bb.exefs) boot2.flag=$($bb.boot2)"
     if ($st) {
-      $exp = if ($cur -eq $ProbeSha) { $ProbeSha } else { $st.original_sha256 }
-      $diff = CheckAfter $P $st.before $exp
-      Write-Host "other trees vs recorded inventory: $(if ($diff) { $diff } else { 'identical' })"
+      $exp = if ($cur -eq $st.probe_sha256) { $st.probe_sha256 } else { $st.original_sha256 }
+      $diff = CheckAfter $P $st.before $exp -SkipDiag:($Profile -eq 'AB')
+      Write-Host "other trees vs recorded inventory$(if ($Profile -eq 'AB') { ' (groove-diag excluded: GE-155 diag-status)' }): $(if ($diff) { $diff } else { 'identical' })"
     }
   }
 }

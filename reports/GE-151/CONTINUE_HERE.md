@@ -597,3 +597,10 @@ integrar. No usar el perfil con pintado/volcado de d01ec0c.
   acotados por launch/confirm. Sin nueva medición física.
 - Fase 3 pendiente de: aceptación GE-154, autorización del propietario, cierre Status/arranque de fase 2 y
   procedimiento revisado del módulo A/B (pin `032d94c6…`; GE-155 gestiona `groove-diag`). Sin kit de fase 3.
+
+### Octava pasada Grok (2026-12-01): transacción de módulo A/B para fase 3
+
+- `phase2_inert_probe.ps1 -Profile AB` (pin NSO A/B `032d94c6…`, estado nuevo `phase3-ab`, groove-diag ausente en
+  Install y Restore; GE-155 lo gestiona). Mock 36/36; ciclo integrado con GE-155 27fa78a 9/9
+  (`tools/test_phase3_cycle.py`). Reachability reforzada (SP hasta call sites). Kit privado de fase 3 preparado fuera
+  del repo. Sin instalación: la ejecución física espera autorización expresa del propietario y la revisión de GE-154.

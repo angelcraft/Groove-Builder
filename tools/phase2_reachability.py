@@ -59,6 +59,30 @@ def frame(img, a):
     return tot
 
 
+def sp_clean_until(img, start, stop, frame_bytes):
+    """Every instruction from start to stop (exclusive): the only SP writes are the prologue decrement(s) totalling
+    frame_bytes; no other sub/add/mov to SP, no dynamic SP; so SP at each call site in [start, stop) is entry - frame."""
+    dec = 0
+    L = list(MD.disasm(img[start:stop + 8], start))
+    for k, ins in enumerate(L):
+        if ins.address >= stop: break
+        o = ins.op_str
+        # an epilogue that ends its block (next instruction is ret or an unconditional b): code after it is only
+        # reachable by a branch from inside the frame, so it does not change SP at later call sites
+        nxt = L[k + 1] if k + 1 < len(L) else None
+        epi = nxt is not None and (nxt.mnemonic == 'ret' or nxt.mnemonic == 'b')
+        if epi and (('], #' in o and '[sp]' in o and ins.mnemonic == 'ldp') or (ins.mnemonic == 'add' and o.startswith('sp, sp, #'))):
+            continue
+        if ins.mnemonic in ('sub', 'add', 'mov') and o.startswith('sp,'):
+            assert ins.mnemonic == 'sub' and o.startswith('sp, sp, #') and dec == 0, (hex(ins.address), ins.mnemonic, o)
+            dec += int(o.split('#')[1], 16)
+        elif o.endswith('!') and '[sp, #-' in o:
+            assert dec == 0, hex(ins.address); dec += int(o.split('#-')[1].rstrip(']!'), 16)
+        elif o.endswith('!') and '[sp' in o or ('], #' in o and '[sp]' in o):
+            raise AssertionError('SP writeback before call site at %s' % hex(ins.address))
+    assert dec == frame_bytes, (hex(start), dec)
+
+
 def main():
     img = open(sys.argv[1], 'rb').read(); build = Path(sys.argv[2])
     br, adr, data = refs(img); out = []
@@ -71,7 +95,11 @@ def main():
     assert [a for a, l in br[0x4202C0]] == [0x48902C] and [a for a, l in br[0x428D70]] == [0x489898]
     seq = {k: [a for a, l in br[v]] for k, v in dict(s0=0x2AB3A0, s1=0x2AB7E0, s2=0x2ABC40, s3=0x2AC0A0, s4=0x2AC500).items()}
     assert seq['s1'] == [0xB6C0] and seq['s2'] == [0xB704] and seq['s3'] == [0xB76C] and seq['s4'] == [0xB62C]
-    assert all(0xB5B0 <= a < 0xB660 or 0xB660 <= a < 0xB788 for v in seq.values() for a in v if a < 0xB788)
+    assert all(0xB5B0 <= a < 0xB660 for a in seq['s0'] + seq['s4'] if a < 0xB660) and seq['s4'] == [0xB62C]
+    assert all(0xB5B0 <= a < 0xCEA0 for a in seq['s0'])  # Seq0: facA(flag 0) / facB(kind 0) and the scene switch only
+    # every stage-id 0x6C (REMIX_21) request in the scene switch goes to facA (Seq0/Seq4)
+    w3 = [i for i in MD.disasm(img[0xB7A0:0xCEA0], 0xB7A0) if i.mnemonic == 'mov' and i.op_str == 'w3, #0x6c']
+    assert len(w3) == 1 and w3[0].address == 0xBE04
     # scene 0x70 -> stage 0x6C through factory 0xB5B0
     L = list(MD.disasm(img[0xBDFC:0xBE18], 0xBDFC))
     assert L[0].op_str == 'w1, #0x70' and L[2].op_str == 'w3, #0x6c' and L[-1].mnemonic == 'b' and L[-1].op_str == '#0xb5b0'
@@ -92,6 +120,9 @@ def main():
     out.append('4. A/B ELF: 16 tripwire handlers, non-trip path leaf (no SP use, tail branch to orig)')
     assert [a for a, l in br[0x4A30]] == [0x1D3228, 0x1D43D8] and [a for a, l in br[0x4A70]] == [0x1D3264]
     assert [a for a, l in br[0x1D3130]] == [0x1D2EAC] and frame(img, 0x1D3130) == 0x70
+    sp_clean_until(img, 0x1D3130, 0x1D3264 + 4, 0x70)   # launch: SP at both campaign calls = entry - 0x70
+    sp_clean_until(img, 0x1D42A0, 0x1D43D8 + 4, 0x40)   # 0x1D42A0: SP at campaignA call = entry - 0x40
+    sp_clean_until(img, 0x1D4010, 0x1D41EC + 4, 0x70)   # 0x1D4010: confirm (0x1D4194) and 0x1D42A0 (0x1D41EC) same SP
     assert [a for a, l in br[0x1D42A0]] == [0x1D41EC] and frame(img, 0x1D42A0) == 0x40
     assert [a for a, l in br[0x1D2CC0]] == [0x1D4194] and frame(img, 0x1D4010) == 0x70 and [a for a, l in br[0x1D4010]] == [0x371A00]
     for a in (0x4A30, 0x4A70):

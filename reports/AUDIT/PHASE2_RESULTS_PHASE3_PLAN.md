@@ -37,8 +37,13 @@ Detalles:
   confirm, de un único llamador, desde el mismo frame) son la misma cadena del mapa que A/B recorre. La cota usa el
   peor SP del grupo V0 hasta una llamada externa (3 872 B) y la N completa del grupo (22 688 B), ambos
   conservadores.
-- Supuesto explícito: minFree(launch) y minFree(confirm) ≥ 64 624. Se deriva del menor margen verificado por GE-154
-  (+33 744 sobre el umbral V0). Se revalida con el `.bin` en cuanto esté disponible localmente.
+- Valores medidos (GE-154 7286792751, clase 64 KiB): confirm 65 184 B y launch 65 104 B, ambos ≥ 64 624. Cotas:
+  campaignA por `0x1D42A0` ≥ 65 184 − 64 = 65 120 B; por launch ≥ 65 104 − 3 872 − 112 = 61 120 B. Umbral 30 880 B.
+  Condición: misma cadena del mapa y mismo estado. `phase2_reachability.py` comprueba ahora además que, entre la
+  entrada y cada llamada, el SP sólo cambia en el prólogo (epílogos de cola aparte), que todas las peticiones de stage
+  0x6C del switch de escenas van a la fábrica Seq0/Seq4, y que los llamadores de Seq0 están dentro del switch.
+  Límites que siguen abiertos: no es un CFG exhaustivo, no cubre el dispatch indirecto ni las rutas de
+  retorno/retry/ABA, y el camino de disparo de un tripwire no queda acotado por el +0 B del camino normal.
 
 ## 3. Criterio de fase 3 acotado (propuesta)
 
@@ -76,3 +81,23 @@ STOP inmediato, restaurar y avisar, ante cualquiera de estos:
 | Cierre de fase 2 | Falta la confirmación de `Status` y del arranque final |
 | Revalidación local del `.bin` | Pendiente: los adjuntos no están accesibles en la caja |
 | Kit privado de fase 3 | No preparado: faltan los puntos 1, 2, 3 y 6 de §3 |
+
+## 5. Transacción de módulo para fase 3 (2026-12-01)
+
+`tools/windows/phase2_inert_probe.ps1 -Profile AB` usa la misma transacción revisada en la fase 2 con el pin A/B:
+- NSO `032d94c61c4a642472ba57bb700b8c1f104cbe013c674acdf23438e70f470a65`, ELF
+  `a965d565656c38ea30e03d34e65717821af576b70922f91ddf080f774b4ee1b2`, `build-manifest.json`
+  `88c81fca781ad651ddce3bd0ff952f95530d28777f06e248cb7c4862cb1a28ac` (`ab_only`, `volatile_diagnostic`). El motor no
+  cambia desde ef5d11f. Las recompilaciones son idénticas.
+- Se mantiene todo lo de la fase 2: SHA original completo, compat report real, copia externa verificada,
+  volumen/UniqueId, inventario SHA de exefs/IPS/groove, estado antes de mutar, rollback, pre-check de Restore sin
+  mutar y ningún borrado recursivo.
+- Estado NUEVO en `%USERPROFILE%\GrooveCompat\phase3-ab`; el respaldo de la fase 2 (`phase2-ram`) no se toca.
+- `groove-diag`: debe estar AUSENTE en Install. Restore exige que siga ausente, es decir, que GE-155
+  `diag-uninstall` lo haya retirado y no queden restos. Este script nunca lo crea ni lo borra. Collect queda
+  rechazado y sys-botbase no hace falta.
+- Pruebas: `tools/test_phase2_script.py` 36/36 (12 casos AB) y `tools/test_phase3_cycle.py` 9/9. El segundo es un
+  ensayo integrado sobre SD simulada con el CLI GE-155 real en 27fa78a y los paquetes A/B fijados: Install
+  módulo → diag-install → diag-status (6 ok) → Restore rechazado → logs → diag-uninstall con recogida → Restore byte
+  a byte. También cubre archivo ajeno en groove-diag (GE-155 lo conserva y el Restore del módulo se niega) y
+  groove-diag preexistente. El ensayo es en Linux con pwsh; no hay ensayo Windows/FAT real.

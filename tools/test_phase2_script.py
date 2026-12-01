@@ -16,11 +16,14 @@ def main(pwsh):
     script = tmp / 'phase2_inert_probe.ps1'
     import re
     src0 = PS1.read_text(); assert re.search(r"\$ProbeSha = '[0-9a-f]{64}'", src0), 'probe SHA not pinned'
-    script.write_text(re.sub(r"\$ProbeSha = '[0-9a-f]{64}'", "$ProbeSha = '%s'" % sha(probe), src0))
-    (tmp / 'probe.nso').write_bytes(probe)
+    ab = b'NSO0' + os.urandom(45000)
+    assert "$AbSha = '032d94c61c4a642472ba57bb700b8c1f104cbe013c674acdf23438e70f470a65'" in src0, 'A/B SHA not pinned'
+    script.write_text(re.sub(r"\$ProbeSha = '[0-9a-f]{64}'", "$ProbeSha = '%s'" % sha(probe), src0)
+                      .replace('032d94c61c4a642472ba57bb700b8c1f104cbe013c674acdf23438e70f470a65', sha(ab)))
+    (tmp / 'probe.nso').write_bytes(probe); (tmp / 'ab.nso').write_bytes(ab)
     report = tmp / 'compat_report.json'
 
-    def make_sd(botbase=True, original=orig):
+    def make_sd(botbase=True, original=orig, diag=True):
         sd = tmp / 'sd'
         if sd.exists(): shutil.rmtree(sd)
         ex = sd / 'atmosphere/contents' / TID / 'exefs'; ex.mkdir(parents=True)
@@ -28,7 +31,7 @@ def main(pwsh):
         (ex / 'main.npdm').write_bytes(b'npdm'); (ex / 'subsdk4').write_bytes(original); (ex / 'subsdk5').write_bytes(b'orochi')
         (sd / 'atmosphere/exefs_patches/groove').mkdir(parents=True); (sd / 'atmosphere/exefs_patches/groove/x.ips').write_bytes(b'PATCH')
         (sd / 'groove/stages').mkdir(parents=True); (sd / 'groove/stages/a.gtl').write_bytes(b'gtl')
-        (sd / 'groove-diag').mkdir(); (sd / 'groove-diag/profile.txt').write_bytes(b'groove-diag/1\n')
+        if diag: (sd / 'groove-diag').mkdir(); (sd / 'groove-diag/profile.txt').write_bytes(b'groove-diag/1\n')
         if botbase:
             b = sd / 'atmosphere/contents/430000000000000B'; (b / 'flags').mkdir(parents=True)
             (b / 'exefs.nsp').write_bytes(b'PFS0'); (b / 'flags/boot2.flag').write_bytes(b'')
@@ -128,7 +131,38 @@ def main(pwsh):
     fake = tmp / 'fakepy'; fake.write_text('#!/bin/sh\n# args: script kit ip --out bin --json json\nprintf GRVPRB02 > "$5"; exit 3\n'); fake.chmod(0o755)
     reset(); rc, out = run('-Action', 'Collect', '-Kit', str(kit), '-Python', str(fake), '-Ip', '192.168.1.20')
     case('collect passes exit code and saves bin', rc == 3 and 'INCONCLUSIVE' in out and any(state.glob('probe_*.bin')))
+    # ---- phase 3: -Profile AB (A/B module; groove-diag owned by GE-155)
+    A = ['-Profile', 'AB', '-Action', 'Install', '-Module', str(tmp / 'ab.nso'), '-CompatReport', str(report), '-ExternalCopy', str(ext)]
+    R = ['-Profile', 'AB', '-Action', 'Restore', '-ConsoleOff']
+    sd = make_sd(); reset(); t0 = tree(sd)
+    rc, out = run(*A, '-Sd', str(sd), '-ConsoleOff'); case('AB: groove-diag present at install refused, SD untouched', rc == 2 and tree(sd) == t0 and 'groove-diag' in out)
+    sd = make_sd(diag=False, botbase=False); reset(); t0 = tree(sd)
+    rc, out = run('-Profile', 'AB', '-Action', 'Install', '-Module', str(tmp / 'probe.nso'), '-CompatReport', str(report), '-ExternalCopy', str(ext), '-Sd', str(sd), '-ConsoleOff')
+    case('AB: probe NSO refused as A/B module', rc == 2 and tree(sd) == t0)
+    rc, out = run(*A, '-Sd', str(sd), '-ConsoleOff'); t1 = tree(sd)
+    changed = {k for k in set(t0) | set(t1) if t0.get(k) != t1.get(k)}
+    st = json.loads((state / 'state.json').read_text(encoding='utf-8-sig'))
+    case('AB: install (no sys-botbase needed) replaces only subsdk4, original backed up',
+         rc == 0 and changed == {'atmosphere/contents/%s/exefs/subsdk4' % TID} and slot(sd).read_bytes() == ab
+         and (state / 'subsdk4.original').read_bytes() == orig and st['profile'] == 'AB' and st['probe_sha256'] == sha(ab))
+    rc, out = run('-Profile', 'AB', '-Action', 'Status', '-Sd', str(sd)); case('AB: status shows A/B MODULE', rc == 0 and '(A/B MODULE)' in out)
+    rc, out = run('-Profile', 'AB', '-Action', 'Collect', '-Kit', str(kit), '-Python', str(fake), '-Ip', '192.168.1.20'); case('AB: collect refused', rc == 2)
+    # GE-155 diag-install creates groove-diag; the game writes logs
+    (sd / 'groove-diag/log').mkdir(parents=True); (sd / 'groove-diag/log/ht3.log').write_bytes(b'log'); t2 = tree(sd)
+    rc, out = run(*R, '-Sd', str(sd)); case('AB: restore refused while groove-diag present, nothing changed', rc == 2 and tree(sd) == t2 and 'diag-uninstall' in out)
+    rc, out = run('-Action', 'Restore', '-ConsoleOff', '-Sd', str(sd)); case('AB: restore with the wrong profile refused', rc == 2 and tree(sd) == t2)
+    shutil.rmtree(sd / 'groove-diag')  # GE-155 diag-uninstall
+    (sd / 'groove/stages/a.gtl').write_bytes(b'changed'); t3 = tree(sd)
+    rc, out = run(*R, '-Sd', str(sd)); case('AB: inventory change refused before restore', rc == 2 and tree(sd) == t3 and 'BEFORE' in out)
+    (sd / 'groove/stages/a.gtl').write_bytes(b'gtl')
+    rc, out = run(*R, '-Sd', str(sd)); case('AB: restore byte-identical after diag-uninstall', rc == 0 and tree(sd) == t0 and (state / 'subsdk4.original').exists())
+    sd = make_sd(diag=False); reset(); t0 = tree(sd); run(*A, '-Sd', str(sd), '-ConsoleOff')
+    st = json.loads((state / 'state.json').read_text(encoding='utf-8-sig')); st['phase'] = 'installing'
+    (state / 'state.json').write_text(json.dumps(st)); slot(sd).write_bytes(ab[:9999])
+    rc, out = run(*R, '-Sd', str(sd)); case('AB: partial copy without -Module refused, untouched', rc == 2 and slot(sd).read_bytes() == ab[:9999])
+    rc, out = run(*R, '-Module', str(tmp / 'ab.nso'), '-Sd', str(sd)); case('AB: partial copy rolled back with -Module', rc == 0 and tree(sd) == t0)
     src = PS1.read_text()
+    case('AB: separate default state folder (phase-2 backup kept)', "'phase3-ab'" in src and "'phase2-ram'" in src)
     case('full reviewed original SHA pinned (no prefix match)', 'OriginalPrefix' not in src and "-like" not in src)
     lines = src.splitlines()
     case('no recursive delete; directories only created under -StateDir',
