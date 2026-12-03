@@ -772,3 +772,13 @@ muestras por BPM/offset con racionales. 3 tests pasados. La vinculación
 nativa bgm_id/recurso/tempo sigue pendiente de los cuerpos privados.
 native_music_report.py preparado para main retail local. Se solicitó
 song/BPM/origen beat0. Sin modificaciones de motor ni runtime package.
+
+Honeybee WAV y primer music-native-roots recibidos por canal privado.
+Validados PCM16 estéreo/48k, duración102.876s, 137BPM, offset+0.070.
+Proyecto de autoría D generado fuera de Git y reimportado con editor442cd5a,
+con audio19752240B y patrón C (12 cues/2 cortes). Generador reproducible
+make_remix_d_project.py, test1/1. La cadena nativa sigue pendiente de
+1309A0 / 1392C0 / 128E40 y deriva initSm a128510/128580. Se corrigió
+analizador --chain con CFG (2 tests) para ver instrucciones de argumentos
+y campos, ausentes en el informe inicial. REMIX_D_MUSIC.md documenta el
+comando local ampliado y el bloqueo exacto. Sin intervención en Switch.

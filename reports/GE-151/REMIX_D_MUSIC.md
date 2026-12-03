@@ -79,3 +79,44 @@ BPM fraccionario, offset positivo/negativo, audio truncado y valores inválidos.
 Estos tests no reproducen sonido en Switch. Herramienta de análisis nativo
 compilada por Python, pendiente de ejecutar con la imagen privada.
 No se recompiló el motor. Song/BPM/origen de beat0 solicitados al propietario.
+
+## Honeybee recibido y proyecto de prueba D
+
+El propietario eligió WAV PCM16, 48000 Hz, estéreo, BPM 137 y offset
+provisional +0.070 s. WAV comprobado: 4 938 049 frames, 102.876020833 s,
+SHA-256 0c8beeef557a535ae38fcf6c810523b5304725b40cbabfd35f02aaf437522a5b.
+Audio y proyecto derivado se conservan fuera del repositorio.
+
+make_remix_d_project.py empaqueta esa música con metadatos de autoría y
+el patrón C proporcionado como GTF de entrada. El proyecto privado
+Remix-D-Honeybee-137BPM-Editor.groove reutiliza los 12 cues y cortes16/32,
+end48/finish52. Son 52 beats de demostración, no una composición del
+total de la canción. El archivo completo de audio se preserva dentro.
+Importación ejecutada con el código real de Groove Builder 442cd5a:
+profile editor, BPM137, offset0.07, audio19752240 B y 14 eventos.
+Offset positivo según el editor: beat0 en la muestra3360 de la fuente.
+
+El informe aportado verifica los roots de main y revela que playBgm
+0x139140 llama streamReady 0x1309A0, creador de trabajador 0x1392C0
+y petición 0x128E40. initSm deriva a 0x128510/0x128580 o indirecto x8.
+La primera herramienta barría por padding: waitAudio incluía el cuerpo
+siguiente 0x1392C0. Es una limitación del analizador, no evidencia de que
+waitAudio cree ese trabajador en todos los caminos. Su salida inicial
+omitía instrucciones de paso de argumentos y carga de campos de objetos.
+
+native_music_report.py --chain sustituye ese barrido para la cadena:
+recorre bloques alcanzables, respeta RET, trata B como cola separada y
+conserva IR de cargas/movimientos/calls de hasta 80 nodos y profundidad4.
+Dos tests sintéticos prueban retorno con otra función adyacente y rama
+condicional con llamada inalcanzable. Usar en el portátil:
+py -3 tools/native_music_report.py "$env:USERPROFILE\GroovePrivate\main.img" "$env:USERPROFILE\GroovePrivate\music-native-chain.json" --chain
+El JSON ampliado es privado. Con él se puede localizar la resolución de
+recurso e identificar los campos del gestor que usa la petición original.
+No contiene audio ni bytes de instrucciones; no subirlo a GitHub.
+Todavía no se ha demostrado una llamada nativa con ruta de archivo,
+formato de stream, control de tempo ni posición de reproducción. La canción
+aportada no aporta esos contratos de ejecución. D no es instalable todavía.
+
+Prueba adicional del generador: ZIP determinista, identidad exacta de WAV
+y GTF, metadatos y rechazo de sobrescritura. Una prueba pasa. No se modificó
+el motor ni se recompiló el NSO para esta preparación.
