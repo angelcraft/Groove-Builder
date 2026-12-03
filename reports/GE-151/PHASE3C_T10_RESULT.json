@@ -1,0 +1,70 @@
+{
+  "revision": "1dbe371",
+  "source": "owner-supplied local T10 on retail image",
+  "cases": [
+    {
+      "case": "C/finish",
+      "passed": true,
+      "events": 14,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/quit/beat11",
+      "passed": true,
+      "events": 4,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/quit/beat18",
+      "passed": true,
+      "events": 6,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/quit/beat27",
+      "passed": true,
+      "events": 9,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/quit/beat34",
+      "passed": true,
+      "events": 11,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/retry/beat11",
+      "passed": true,
+      "events": 14,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/retry/beat18",
+      "passed": true,
+      "events": 14,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/retry/beat27",
+      "passed": true,
+      "events": 14,
+      "native_save_counter_changed": true
+    },
+    {
+      "case": "C/retry/beat34",
+      "passed": true,
+      "events": 14,
+      "native_save_counter_changed": true
+    }
+  ],
+  "failures": 0,
+  "peaks_observed_bytes": {
+    "main": 11840,
+    "controller": 10256,
+    "cue_switch": 208
+  },
+  "sdk_callees_modelled": true,
+  "native_save_counter_exception": true,
+  "full_native_save_equality": false,
+  "physical_remix_c_tested": false
+}

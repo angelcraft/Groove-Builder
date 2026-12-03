@@ -735,3 +735,32 @@ Coordinación GE-155 en PR8 comentario 7388369549: solicitar allowlist
 específica ID C 4a7bccde… / paquete SHA 9b5e6c7d… / versión 1.0.0, C solo
 en A, verificación de contenido y rechazo de mezcla A/B. Pendiente respuesta
 y contrato revisado antes de cualquier instalación física.
+
+### Cierre de T10 fase 3C y candidato Windows
+
+JSON privado del propietario desde 1dbe371: 9/9 PASS, FAILURES vacío,
+orden/final/Quit/Retry/barrera/guardados vacíos y comparación del blob
+aprobados. El contador nativo de guardado de retorno cambió en los nueve
+casos, conforme a la excepción explícita del harness. Resumen sin direcciones
+en PHASE3C_T10_RESULT.json. No repetir T10 nominal.
+
+Al no existir actualización GE-155 en la rama al retomar, se implementó en
+codex/ge155-phase3c, 10f3c5b (Draft PR #11), el gate exacto del ID+versión+
+SHA del paquete C, sólo diagnóstico, solo en slot A, sin mezcla con A/B.
+Suplantaciones del ID, alteraciones y modo normal se rechazan.
+150 tests y 1520 subtests pasados en Linux; GUI omitida sin pantalla.
+El oráculo nativo del cargador, omitido inicialmente por variable ausente,
+se ejecutó por separado: 5/5 PASS con GROOVE_ENGINE_SRC fijado.
+
+Kit privado GE151-Custom-Remix-C-Windows-Candidate.zip:
+540ed8e4ddb3ef3c1ba95468b00cc83e1abbba0bbe677dfc18f72afe152a09a5.
+Incluye fuentes Installer del commit fijado, NSO físico A/B 032d94c6…
+y ELF cuyos segmentos se cotejaron, paquete C 9b5e6c7d…, script
+phase2_inert_probe.ps1 en modo AB con StateDir nuevo, guía Windows,
+manifiesto y SHA256SUMS. Verificación de hashes y archivo ZIP completa.
+CLI del kit ensayada en raíz temporal: instalación sin modo dev, recogida
+de log y retirada completa. El motor conserva sus bytes.
+Guía exacta en PHASE3C_WINDOWS_CANDIDATE.md.
+Pendiente revisión de GE-154 del gate y procedimiento para autorizar el
+ensayo físico C. PowerShell actualizado con C pendiente de Windows.
+JKSV pendiente de comparación. C todavía sin prueba física ni cota GPU.
