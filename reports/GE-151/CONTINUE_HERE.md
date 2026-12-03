@@ -764,3 +764,11 @@ Guía exacta en PHASE3C_WINDOWS_CANDIDATE.md.
 Pendiente revisión de GE-154 del gate y procedimiento para autorizar el
 ensayo físico C. PowerShell actualizado con C pendiente de Windows.
 JKSV pendiente de comparación. C todavía sin prueba física ni cota GPU.
+
+Remix C físico reportado: 12/12 cues, 2/2 cambios, 0 skipped/late.
+Remix D inicia en REMIX_D_MUSIC.md. Preparación host remix_music.py lee
+audio PCM WAV desde el .groove editor existente, compila GTF y calcula
+muestras por BPM/offset con racionales. 3 tests pasados. La vinculación
+nativa bgm_id/recurso/tempo sigue pendiente de los cuerpos privados.
+native_music_report.py preparado para main retail local. Se solicitó
+song/BPM/origen beat0. Sin modificaciones de motor ni runtime package.
