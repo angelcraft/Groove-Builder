@@ -619,3 +619,30 @@ a ambos lados de los cortes y picos SP con B2INT_STACK=1. Validada la sintaxis.
 El intento T10 se bloqueó al inicio por main.img privado ausente del entorno.
 Procedimiento y límites en PHASE3C_ES.md. No se recompiló el motor. Sigue
 pendiente la aprobación GE-155 por ID y hash de C para cualquier SD física.
+
+### Corrección del pin retail y de la equidad del planificador
+
+T10 exige ahora el flatten retail 87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722,
+tamaño 0x1400000 y las 93 firmas de sigs.hpp antes de instalar sus parches.
+Según CODEX_VISUAL_HANDOFF.md de 509102d, el anterior 6b2f77bf… corresponde
+a un NSO modificado con diferencias sólo en 0x429910–0x42B226 y
+0xA66BF0–0xA66DD0. RO/RW y layout coinciden. El harness sigue usando las
+mismas tablas/vtables y PLT, con verificación adicional de las entradas.
+Las regiones alteradas pertenecen a HT2 y a la cueva; cualquier regresión
+legacy HT2 bajo retail debe evaluarse sobre este perfil. El JSON etiqueta
+image_profile=retail-87e4650a para no mezclar los resultados históricos.
+
+Se reprodujo con una regresión sintética que el primer hijo preemptado recibía
+otra vez el turno antes de ejecutar el segundo hijo runnable. Sched ahora
+reanuda desde el siguiente hijo elegible, preservando bloqueos, auto-clear,
+join y límite de cuatro presupuestos por hijo. test_scheduler_fairness falla
+antes y pasa después; test_stack_sampling también pasa. Esto corrige la
+equidad observada del modelo. No establece que sea la causa única de los
+nueve fallos de C ni acredita la cronología Horizon. El orden del oráculo C
+sigue comparándose sin ordenar los eventos.
+
+El main.img privado no está presente en este Cloud. No se pudieron repetir
+los nueve casos ni comprobar las dependencias contra sus bytes. Ejecutar el
+mismo comando T10 local con el checkout actualizado, ELF y manifiesto existentes.
+No se recompiló el motor. Pendiente resultado privado y revisión del desfase
+por frame en la creación de hijos si aún falla el oráculo.

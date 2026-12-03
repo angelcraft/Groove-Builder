@@ -10,14 +10,27 @@ Cooperative scheduler (sched.py), NOT Horizon. Neither the image nor the module 
 Usage: python b2int.py $GE_MAIN_IMG $GE_MODULE_ELF $SD_TREE [out.json]"""
 import re, sys, os, json, shutil, tempfile, collections, struct, traceback
 IMG, ELF, SDSRC = sys.argv[1], sys.argv[2], sys.argv[3]; OUT = sys.argv[4] if len(sys.argv) > 4 else None
-# Pin the same flat memory image used for the baseline 44 scenarios. An
-# exported NSO or a different patched main is not an equivalent input.
+# Pin the retail flat memory image. The former baseline used modified HT2 code.
+# Verify dependent signatures before the harness installs any patches.
 from pathlib import Path
 import hashlib
 if not Path(IMG).is_file():
     sys.exit("T10 NOT RUN: missing private flat memory image: " + IMG)
-if hashlib.sha256(Path(IMG).read_bytes()).hexdigest() != "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5":
+if hashlib.sha256(Path(IMG).read_bytes()).hexdigest() != "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722":
     sys.exit("T10 NOT RUN: private main.img SHA-256 mismatch")
+raw_image = Path(IMG).read_bytes()
+if len(raw_image) != 0x1400000:
+    sys.exit("T10 NOT RUN: unexpected retail layout")
+header = Path(__file__).resolve().parents[2] / "engine/src/sigs.hpp"
+dependency_signatures = re.findall(
+        r'\{"([^"]+)", (0x\w+), (0x\w+), (0x\w+), (?:true|false)\}', header.read_text())
+if len(dependency_signatures) != 93:
+    sys.exit("T10 NOT RUN: incomplete dependency signature table")
+for name, offset, first, second in dependency_signatures:
+    actual = struct.unpack_from("<II", raw_image, int(offset, 16))
+    if actual != (int(first, 16), int(second, 16)):
+        sys.exit("T10 NOT RUN: retail dependency signature differs: " + name)
+del raw_image
 manifest=json.loads((Path(ELF).resolve().parents[1]/"build-manifest.json").read_text())
 if hashlib.sha256(Path(ELF).read_bytes()).hexdigest()!=manifest["artifacts"]["GrooveHT3.nss"]["sha256"]:
     sys.exit("ELF differs from build manifest")
@@ -868,7 +881,7 @@ if os.environ.get("B2INT_PHASE3C") == "1":
         print(result["tag"], "|", result.get("error", "ok"))
     print("CASES:", len(R), "FAILURES:", len(F))
     if OUT:
-        Path(OUT).write_text(json.dumps({"results": R, "FAILURES": F}, indent=1, default=str))
+        Path(OUT).write_text(json.dumps({"results": R, "FAILURES": F, "image_profile": "retail-87e4650a"}, indent=1, default=str))
     sys.exit(1 if F or not R else 0)
 
 # ---------------------------------------------------------------- run
@@ -1041,5 +1054,5 @@ for r in R:
     print(r["tag"], "|", "ERROR " + r["error"] if "error" in r else "ok")
     if os.environ.get("B2INT_VERBOSE"): print(json.dumps({k: v for k, v in r.items() if k != "tb"}, default=str)[:3000]); print(r.get("tb", ""))
 print("CASES:", len(R), "FAILURES:", len(F)); [print(" -", f) for f in F]
-if OUT: json.dump({"results": R, "FAILURES": F}, open(OUT, "w"), indent=1, default=str)
+if OUT: json.dump({"results": R, "FAILURES": F, "image_profile": "retail-87e4650a"}, open(OUT, "w"), indent=1, default=str)
 sys.exit(1 if F else 0)

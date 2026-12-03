@@ -9,6 +9,7 @@ class Sched:
         self.stack_peaks = stack_peaks
         self.stack_origins = {}
         self.order = []
+        self.last_scheduled = None
         P = {0xA66000: self.create, 0xA66010: lambda a: 0, 0xA66020: lambda a: 0, 0xA66030: self.start,
              0xA65FE0: self.join, 0xA65FF0: lambda a: (self.ev("destroy", a[0]), 0)[1], 0xA66090: self.einit,
              0xA66060: lambda a: 0, 0xA66070: self.signal, 0xA66080: self.wait}
@@ -88,8 +89,14 @@ class Sched:
             main["wait"], main["ctx"] = b
             while not self.ready(main):
                 ran = False
-                for tobj, t in list(self.th.items()):
+                candidates = list(self.th.items())
+                keys = [key for key, _ in candidates]
+                if self.last_scheduled in keys:
+                    split = keys.index(self.last_scheduled) + 1
+                    candidates = candidates[split:] + candidates[:split]
+                for tobj, t in candidates:
                     if t["state"] in ("runnable", "preempted") or (t["state"] == "blocked" and self.ready(t)):
+                        self.last_scheduled = tobj
                         ran = True; self.cur = t["name"]; ph = self.h.phase; self.h.phase = ph + ":" + t["name"]
                         if t["ctx"] is None:
                             r = {UC_ARM64_REG_X0: t["arg"], UC_ARM64_REG_SP: t["sp"], UC_ARM64_REG_LR: RET}
