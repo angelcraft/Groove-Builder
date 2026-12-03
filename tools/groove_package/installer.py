@@ -58,7 +58,7 @@ def _sha(b):
 def refuse_diag_only(pkg):
     """The GE-151 validation kit reuses the corpus ids with different content: in the normal profile the saves would be
     shared between different charts, so it is diagnostic/test-SD only (GE-154)."""
-    if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified"):
+    if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified", "phase3c", "phase3c-modified"):
         raise InstallError("PACKAGE_DIAG_ONLY",
                            f"{pkg.id} {pkg.version} is the synthetic GE-151 validation kit: it reuses the ids of the corpus "
                            "fixtures with different content, so in the normal profile it would share saves with "

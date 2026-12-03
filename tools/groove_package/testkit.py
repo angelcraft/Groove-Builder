@@ -18,9 +18,16 @@ KIT_SHA256 = ("bd70212d84c5c442d06ce0d3df6ff3f039057cf15cad4016ff35419130985ce4"
               "fb8e72aced4ef7065d3f1f46597ec00a25604f692cfb833efb3fc2413a70adf4")    # Custom-Remix-B.groove
 
 
+C_ID = "org.groovebuilder.phase3c.4a7bccde-01ce-46ba-aa0d-4c0af9a1635f"
+C_VERSION = "1.0.0"
+C_SHA256 = "9b5e6c7dcae95841a6159a48588870fedbbc2a4d908f7f38711079f0f9d765de"
+
+
 def classify(pkg):
     """None (not one of the A/B ids), "corpus", "v0-kit" (pinned bytes) or "v0-kit-modified" (reserved version,
     other bytes). `pkg` must come from validate_package (sha256 = whole package file)."""
+    if pkg.id == C_ID:
+        return "phase3c" if pkg.version == C_VERSION and pkg.sha256 == C_SHA256 else "phase3c-modified"
     if pkg.id not in SLOT_IDS:
         return None
     if pkg.sha256 == KIT_SHA256[SLOT_IDS.index(pkg.id)]:
@@ -32,4 +39,4 @@ def classify(pkg):
 
 def slot_index(pkg_id):
     """Canonical slot (0 = A, 1 = B) for the A/B ids, else None."""
-    return SLOT_IDS.index(pkg_id) if pkg_id in SLOT_IDS else None
+    return 0 if pkg_id == C_ID else SLOT_IDS.index(pkg_id) if pkg_id in SLOT_IDS else None

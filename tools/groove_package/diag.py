@@ -60,7 +60,7 @@ JOURNAL_FORMAT = "groove-diag-journal/1"
 INVENTORY_FORMAT = "groove-diag-inventory/1"
 # The two synthetic A/B ids and the two contents allowed to carry them ("corpus" fixtures vs the pinned GE-151 "v0-kit",
 # version 1.2.0) live in testkit.py. Slots are assigned BY ID (e291e52f = A, 2247d7d8 = B), never by argument order.
-SYNTH_IDS = frozenset(testkit.SLOT_IDS)
+SYNTH_IDS = frozenset((*testkit.SLOT_IDS, testkit.C_ID))
 DIAG_BUILD_ID = "03FF4A3BEC96BDE3A2E37CE3AA4CAA0CAE8935A8"
 DIAG_CAPS = list(BASE_CAPS) + ["timeline.gtf", "timeline.gtl"]
 MAX_PACKAGES = 2
@@ -153,6 +153,9 @@ def _check_kits(pkgs):
     package never installs together with an outside (developer-allowed) package."""
     kinds = [testkit.classify(p) for p in pkgs]
     for p, k in zip(pkgs, kinds):
+        if k == "phase3c-modified":
+            raise DiagError("DIAG_PACKAGE_NOT_ALLOWED", "Custom Remix C requires its reviewed version and exact package SHA-256",
+                            {"expected_sha256": testkit.C_SHA256, "actual_sha256": p.sha256})
         if k == "v0-kit-modified":
             want = testkit.KIT_SHA256[testkit.slot_index(p.id)]
             raise DiagError("DIAG_PACKAGE_NOT_ALLOWED",

@@ -123,9 +123,9 @@ def main(argv=None):
         if args.cmd == "validate":
             pkg = validate_package(read_package(args.package))
             summ = pkg.summary()
-            if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified"):
+            if testkit.classify(pkg) in ("v0-kit", "v0-kit-modified", "phase3c", "phase3c-modified"):
                 summ["warnings"] = list(summ["warnings"]) + [
-                    "GE-151 validation kit (reuses the corpus ids, version 1.2.0): diag-install / test SD only; "
+                    "GE-151 reviewed diagnostic package: diag-install only; "
                     "the normal install refuses it (PACKAGE_DIAG_ONLY)"]
             _out({"ok": True, **summ}, args.json)
             return 0
