@@ -6,6 +6,7 @@ bytes, audio resources or private paths enter the report.
 import argparse
 import hashlib
 import json
+import struct
 from pathlib import Path
 from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 from capstone.arm64_const import ARM64_OP_IMM
@@ -111,13 +112,59 @@ def analyze_chain(path):
                 note="Private static IR; indirect targets and object ownership remain unverified")
 
 
+def analyze_bindings(path):
+    """Resolve only the observed loader factory and clock/resource boundaries.
+
+    This is a private offline report. Vtable values are reported as raw image
+    offsets, never treated as live pointers or an installable ABI.
+    """
+    raw=path.read_bytes()
+    if len(raw)!=0x1400000 or hashlib.sha256(raw).hexdigest()!=PIN:
+        raise ValueError("verified retail flat main required")
+    # 4EBB60 constructs vptr D56090+10. Resolve entries from the actual image.
+    slots=[]
+    roots={"request_constructor_continuation":0x4E17F4,
+           "music_factory_constructor":0x4EBB60,
+           "music_prepare":0x130990,"audio_state":0x129160,
+           "clock_bind":0x515780,"clock_rate":0x5158F0,
+           "clock_init":0x516130,"mark_conversion":0x516910}
+    for index in range(8):
+        value=struct.unpack_from("<Q",raw,0xD560A0+index*8)[0]
+        code=value%4==0 and 0<value<0xA65000
+        slots.append(dict(slot=index,raw_image_value=hex(value),code_offset=code))
+        if code:
+            roots["factory_vslot_"+str(index)]=value
+    pending=[(label,start,0) for label,start in roots.items()]
+    nodes={}
+    while pending and len(nodes)<48:
+        label,start,depth=pending.pop(0)
+        if start in nodes:continue
+        node=function_graph(raw,start)
+        node.update(label=label,depth=depth)
+        nodes[start]=node
+        if depth<2:
+            pending.extend(("callee",target,depth+1)
+                           for target in node["direct_targets"]+node["tail_targets"]
+                           if 0<target<0xA65000 and target not in nodes)
+    end=raw.find(b"\0",0xA803F0,0xA80470)
+    fmt=None if end<0 else raw[0xA803F0:end].decode("ascii",errors="replace")
+    return dict(kind="groove-native-music-bindings/1",retail_verified=True,
+                resource_path_format=fmt,factory_vtable_slots=slots,
+                functions=list(nodes.values()),function_limit_hit=bool(pending),
+                live_pointer_or_abi_verified=False,
+                note="Factory slots bounded to eight; these are not proven interface boundaries")
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("main_img",type=Path)
     p.add_argument("new_report",type=Path)
+    p.add_argument("--bindings", action="store_true", help="Resolve observed factory slots and clock boundaries only")
     p.add_argument("--chain", action="store_true", help="Follow reachable native music call targets")
     a=p.parse_args()
-    report=analyze_chain(a.main_img) if a.chain else analyze(a.main_img)
+    if a.chain and a.bindings:
+        p.error("choose --chain or --bindings")
+    report=analyze_bindings(a.main_img) if a.bindings else analyze_chain(a.main_img) if a.chain else analyze(a.main_img)
     with a.new_report.open("x",encoding="utf-8") as stream:
         json.dump(report,stream,indent=2)
         stream.write("\n")

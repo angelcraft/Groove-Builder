@@ -782,3 +782,21 @@ make_remix_d_project.py, test1/1. La cadena nativa sigue pendiente de
 analizador --chain con CFG (2 tests) para ver instrucciones de argumentos
 y campos, ausentes en el informe inicial. REMIX_D_MUSIC.md documenta el
 comando local ampliado y el bloqueo exacto. Sin intervención en Switch.
+
+Cadena musical55 nodos recibida y revisión GE1547391657590 aplicada.
+Recuperados CWV y dos WMB reales de Drive; no pedirlos de nuevo.
+Nuevo native_music_assets.py convierte audio desde el .groove editor por
+cwvtool MIT externo bbc0460c…, DPCM, y produce preescucha/manifiesto privado.
+Honeybee CWV generado ec81e258…eb23d0; 4938049frames/48k/estéreo, RMS22.4051.
+10 tests PASS incluyendo conversor real; sin playback nativo acreditado.
+CWV/WMB/audio/JSON privados fuera de Git; NSO C sin recompilar ni instalar.
+--bindings en native_music_report.py resuelve específicamente formatoA803F0,
+vptrD560A0, continuación4E17F4 y reloj, con hash retail obligatorio.
+Siguiente dato externo exacto: ejecutar el comando PowerShell al final de
+REMIX_D_MUSIC.md con main.img ya existente en GroovePrivate y adjuntar
+music-native-bindings.json privado, o aportar main.img aquí por privado.
+No hace falta nueva captura de consola. Sigue bloqueado el descriptor
+propio→cargador nativo y el reloj/seek/Pause/Retry; install_allowed=false.
+Usar manifest de native-assets-v1 en /workspace/remix-d-private para
+calendario137BPM/offset0.070, beat0source3360. No confundir la preescucha
+decodificada en host con prueba audible Switch. No repetir T10 C nominal.
