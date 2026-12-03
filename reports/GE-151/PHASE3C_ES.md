@@ -95,3 +95,40 @@ revisión del contrato de GE-155 para ese ID y autorización del ensayo.
   transiciones. El workspace carece de main.img privado para T10. No hay
   prueba física del Remix C. El ZIP de C contiene solamente datos, hashes
   y esta guía.
+
+## T10 privado dirigido
+
+Modo `B2INT_PHASE3C=1` en b2int.py: un final completo, cuatro salidas y cuatro
+reintentos. Los checkpoints son el último cue antes de cada corte y el primer
+cue después (beats 11, 18, 27 y 34). El oráculo registra el orden del
+planificador sin ordenar los eventos, exige un trabajador de chart vivo al
+interrumpir, comprueba liberación de Seq/Stage y ausencia de accesos tardíos,
+y coteja una generación nueva con el mismo ID en Retry. Compara los archivos
+de la SD simulada salvo logs. Reporta por separado el contador nativo de
+guardado que puede cambiar al volver al mapa. Las solicitudes Quit/Retry son
+inyectadas por el harness. Los picos por hilo excluyen las partes modeladas de
+Horizon, y no establecen una cota para las llamadas indirectas ni para el SDK.
+
+Desde el checkout local del portátil, preparar con GE-155 el árbol simulado
+descrito arriba y conservarlo hasta ejecutar el ensayo (antes de retirarlo).
+En Bash, usando el Python con Unicorn, Capstone y pyelftools:
+
+```bash
+B2INT_PHASE3C=1 B2INT_STACK=1 python tests/emulation/b2int.py \
+  "$GE_MAIN_IMG" "$GE_AB_EMU_ELF" "$GE_C_SD_SIM" "$GE_C_RESULT"
+```
+
+`GE_MAIN_IMG` debe apuntar al main.img plano privado ya usado por T10. El
+harness verifica su SHA completo. `GE_AB_EMU_ELF` es el GrooveHT3.nss de
+emulación A/B existente con su build-manifest.json. `GE_C_SD_SIM` contiene
+groove-diag con C solo en A. `GE_C_RESULT` es un JSON local fuera de la SD
+simulada. Adjuntar sólo el resumen revisado, no las imágenes originales.
+En Windows usar WSL: los casos existentes aíslan cada ensayo con os.fork.
+
+La comprobación de sintaxis pasó. En el entorno compartido T10 se detuvo
+antes de ejecutar un caso por ausencia del main.img fijado. El NSO físico
+032d94c6… y el ELF de emulación b7c1bf79… son artefactos distintos. El ELF
+605322d0… comparte los tres segmentos cargables con ese NSO. La identidad
+con el ELF a965d565… queda pendiente de cotejar ambos ELF, incluida
+procedencia, símbolos de entrada y relocaciones. Sigue pendiente medir
+initSubScene, corte, precarga y cues con las llamadas originales relevantes.

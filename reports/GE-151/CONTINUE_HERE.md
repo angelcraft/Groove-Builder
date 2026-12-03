@@ -612,3 +612,10 @@ el ELF instalado 12 cues y dos cortes con callees modelados, stop y reentrada
 del trabajador. Pila de 112 B por trabajador en la muestra, sin Runner/SDK
 transitivo. Pendientes T10 privado, comprobación Windows y revisión del
 contrato de instalación de C antes de un ensayo físico.
+
+Revisión GE-154 7377128618: modo privado B2INT_PHASE3C=1 añade nueve ensayos
+dirigidos al chart C, incluido orden temporal sin ordenar el log, Retry y Quit
+a ambos lados de los cortes y picos SP con B2INT_STACK=1. Validada la sintaxis.
+El intento T10 se bloqueó al inicio por main.img privado ausente del entorno.
+Procedimiento y límites en PHASE3C_ES.md. No se recompiló el motor. Sigue
+pendiente la aprobación GE-155 por ID y hash de C para cualquier SD física.

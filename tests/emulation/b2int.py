@@ -789,6 +789,88 @@ def v0_aba():
     st["sd_changed"] = sorted(k for k in set(files0) | set(files1) if files0.get(k) != files1.get(k) and not k.startswith(f"{ROOT}/log/"))
     st["construct_ids"] = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
     st["faults"] = h.call(m.a("groove_v0_fault")); st["breaks"] = len(m.breaks); return st
+def phase3c_case(action, checkpoint=None):
+    from check_remix_c_arm64 import EXPECTED
+    from make_v0_custom_remix_c import PACKAGE_ID
+    from phase3c_cases import observe_chart, run_chart
+
+    env = Env("R21")
+    h, m = env.h, env.m
+    files0, blob0 = m.sd.files(), blob(env)
+    mp = v0_map(env)
+    map_init(env, mp)
+    assert len(confirm(env, mp, "A")) == 1
+    h.call(MAP_DTOR, mp)
+    origins = observe_chart(env, UC_HOOK_CODE, UC_ARM64_REG_X1)
+    stage = env.build()
+    assert m.b2()["active"] and m.u8("8gMultiV0E")
+    interrupted = None
+    if checkpoint is not None:
+        prefix = [e for e in EXPECTED if e[0] <= checkpoint]
+        run_chart(env, stage, prefix, checkpoint)
+        live = sum(tstate(h, t) == 1 and t in origins for t in E.all_threads(h, stage["runner"]))
+        assert live, "no live chart workers at interruption"
+        generation = m.b2()["gen"]
+        if action == "retry":
+            native_retry(env, stage)
+        else:
+            h.wi(env.flags, h.ri(env.flags) & ~1)
+            h.wi(stage["seq"] + 0x18, RET_SCENE)
+            h.wi(stage["mgr"] + 0x18, RET_SCENE)
+        teardown = env.destroy(stage)
+        assert ok_teardown(teardown) and env.chart == prefix, ("late chart call", env.chart)
+        interrupted = {"beat": checkpoint, "live_chart_workers": live,
+                       "events": env.chart.copy(), "teardown": teardown}
+        if action == "retry":
+            env.chart.clear()
+            origins.clear()
+            stage = env.build()
+            assert m.b2()["gen"] == generation + 1 and m.u8("8gMultiV0E")
+    if action != "quit":
+        run_chart(env, stage, EXPECTED)
+        assert env.chart == EXPECTED, ("unexpected chronological chart", env.chart)
+        assert mrun_counts(env) == {"calls": 12, "callsSkipped": 0}
+        assert h.ri(stage["seq"] + 0x18) == RET_SCENE
+        assert ok_teardown(env.destroy(stage)) and env.chart == EXPECTED
+
+    cursor = map_back(env, mp)
+    assert tuple(cursor[:3]) == SLOTS["A"] and env.phase_after_return == 6
+    assert not m.breaks and h.call(m.a("groove_v0_fault")) == 0
+    installed = re.findall(r"v0: construct ok id=(\S+)", m.sdlog() + m.log())
+    assert installed == [PACKAGE_ID] * (2 if action == "retry" else 1), installed
+    log_dir = f"{ROOT}/log"
+    files1 = m.sd.files()
+    assert {k:v for k,v in files0.items() if not k.startswith(log_dir + "/")} == {
+            k:v for k,v in files1.items() if not k.startswith(log_dir + "/")}
+    assert all(path == "ht3sd:/" + log_dir or path.startswith("ht3sd:/" + log_dir + "/")
+               for _, _, path in m.sd.mutations), m.sd.mutations
+    # The original map return may increment the native save counter, as in A/B.
+    before, after = blob0, blob(env)
+    assert before[:0x18] == after[:0x18] and before[0x1c:] == after[0x1c:]
+    return {"interrupted": interrupted, "events": env.chart, "ids": installed,
+            "native_save_counter_changed": before[0x18:0x1c] != after[0x18:0x1c]}
+
+
+if os.environ.get("B2INT_PHASE3C") == "1":
+    if not (DIAG and manifest.get("ab_only") and manifest.get("emulation")):
+        sys.exit("Phase 3C requires the existing volatile A/B emulation ELF")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    from make_v0_custom_remix_c import PACKAGE_ID
+    registry = json.loads((Path(SDSRC)/ROOT/"slots.json").read_text())
+    ids = {x["index"]: x["id"] for x in registry["slots"] if x["id"]}
+    if ids != {0: PACKAGE_ID}:
+        sys.exit("Phase 3C requires the GE-155 tree containing only C in slot A")
+    case("C/finish", lambda: phase3c_case("finish"))
+    for action in ("quit", "retry"):
+        for beat in (11, 18, 27, 34):
+            case(f"C/{action}/beat{beat}", lambda: phase3c_case(action, beat))
+    for result in R:
+        print(result["tag"], "|", result.get("error", "ok"))
+    print("CASES:", len(R), "FAILURES:", len(F))
+    if OUT:
+        Path(OUT).write_text(json.dumps({"results": R, "FAILURES": F}, indent=1, default=str))
+    sys.exit(1 if F or not R else 0)
+
 # ---------------------------------------------------------------- run
 def unarmed_legacy(kind):
     # sd_tree supplies the matching legacy FORCE file. A/B-only must ignore it.
