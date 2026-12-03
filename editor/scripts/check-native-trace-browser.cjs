@@ -20,6 +20,23 @@ const assert=require('node:assert/strict');
   invalid.provenance.atlasSha256='0'.repeat(64);
   await page.getByLabel('Native frame trace',{exact:true}).setInputFiles({name:'wrong-binding.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalid))});
   await page.waitForFunction(()=>[...document.querySelectorAll('[role="status"]')].some(e=>e.textContent.includes('does not match')));
-  assert.deepEqual(errors,[]);console.log('Six native frames compared against private SPR/atlas; wrong texture hash rejected. No captures saved.');
+  // Exercise the real timeline Stage with the inspector closed and originals
+  // restored from IndexedDB, preserving an unrelated storage sentinel.
+  await page.evaluate(()=>localStorage.setItem('ge-stage-preservation-test','keep'));
+  await page.reload();
+  await page.locator('input[accept=".gtf,.gtl,.rhref,.rhre3,.json,.groove,.zip,audio/*"]').setInputFiles({
+    name:'stage-check.gtf',mimeType:'text/plain',buffer:Buffer.from('first RING\nbgm 139\nstart 0\nend 16\nfinish 20\nat 12\nRING.hoop\n')});
+  await page.getByRole('button',{name:'Timeline',exact:true}).click();
+  await page.getByRole('button',{name:/Hoop Trundling/}).first().click();
+  await page.getByRole('status').filter({hasText:'IndexedDB: original resources found'}).first().waitFor();
+  const canvases=page.getByLabel('Remix Stage',{exact:true});
+  const visible=await canvases.evaluateAll(cs=>cs.findIndex(c=>c.getBoundingClientRect().width>0));
+  const stage=canvases.nth(visible);
+  const before=await stage.evaluate(c=>c.toDataURL());
+  await page.getByRole('button',{name:'Add Cue',exact:true}).first().click();
+  await page.waitForTimeout(600);
+  assert.ok(before!==await stage.evaluate(c=>c.toDataURL()),'Cue insertion must animate main Stage');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ge-stage-preservation-test')),'keep');
+  assert.deepEqual(errors,[]);console.log('Native trace/hash checks and closed-inspector Stage cue animation pass; local resources and sentinel preserved. No captures saved.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

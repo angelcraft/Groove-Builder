@@ -8,6 +8,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 export default defineConfig(() => {
   return {
     plugins: [
+      {name:'build-identity',apply:'build',generateBundle(){this.emitFile({type:'asset',fileName:'build-info.json',source:JSON.stringify({source:'b58f281',revision:'cue-stage-20261203',builtAt:new Date().toISOString()})});}},
       react(),
       tailwindcss(),
       VitePWA({
@@ -46,7 +47,12 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // Let navigation reach NetworkFirst instead of the earlier precache
+          // route serving index.html before that handler can run.
+          globIgnores: ['**/index.html'],
+          navigateFallback: undefined,
           runtimeCaching: [
+            {urlPattern: ({request})=>request.mode==='navigate',handler:'NetworkFirst',options:{cacheName:'groove-pages',networkTimeoutSeconds:3}},
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

@@ -1,4 +1,4 @@
-import { readSprResources, writeSprResources } from '../engine/sprLocalResources.ts';
+import { readSprResources, writeSprResources, readLocalServerSprResources } from '../engine/sprLocalResources.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
 import type { Timeline } from '../engine/gtfEngine.ts';
@@ -7,7 +7,7 @@ import { sprActorLinks, preferredSprActor, hoopCatalogStatus } from '../engine/h
 import {originalSprClock,type OriginalSprFrame} from '../stage/originalSprStage.ts';
 import {NativeFrameTraceInspector} from './NativeFrameTrace.tsx';
 
-export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timeline: Timeline; currentTick: number; onStageFrame?:(frame:OriginalSprFrame|undefined)=>void}) {
+export function NativeSprPreview({ timeline, currentTick, onStageFrame, onResourceStatus }: {timeline: Timeline; currentTick: number; onStageFrame?:(frame:OriginalSprFrame|undefined)=>void; onResourceStatus?:(status:string)=>void}) {
   const [spr, setSpr] = useState<NativeSpr>();
   const [atlas, setAtlas] = useState<HTMLImageElement>();
   const [name, setName] = useState('Jump');
@@ -15,6 +15,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
   const actors = useMemo(()=>spr ? sprActorLinks(spr,name) : [],[spr,name]);
   const [time, setTime] = useState(0);
   const [unitsPerBeat, setUnitsPerBeat] = useState('');
+  const [cueFit,setCueFit]=useState(true);
   const [useInStage,setUseInStage] = useState(true);
   const [error, setError] = useState('');
   const [layers, setLayers] = useState<SprLayer[]>([]);
@@ -28,8 +29,8 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
     catch(e) { return {bounds:undefined,error:String(e)}; }
   }, [spr,name,actor]);
   const stageFrame=useMemo<OriginalSprFrame|undefined>(()=>spr&&atlas&&useInStage ?
-    {spr,atlas,name,actor,manualTime:time,unitsPerBeat:unitsPerBeat!==''?Number(unitsPerBeat):undefined}:undefined,
-    [spr,atlas,useInStage,name,actor,time,unitsPerBeat]);
+    {spr,atlas,name:cueFit&&spr.names.includes('Jump')?'Jump':name,actor:cueFit&&spr.names.includes('Jump')?preferredSprActor(spr,'Jump'):actor,cueFit,manualTime:time,unitsPerBeat:unitsPerBeat!==''?Number(unitsPerBeat):undefined}:undefined,
+    [spr,atlas,useInStage,name,actor,time,unitsPerBeat,cueFit]);
   useEffect(()=>{onStageFrame?.(stageFrame);},[stageFrame,onStageFrame]);
   const sampleTime = originalSprClock(timeline,currentTick,{manualTime:time,unitsPerBeat:unitsPerBeat!==''?Number(unitsPerBeat):undefined});
 
@@ -75,7 +76,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
       setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]);
       setActor(preferredSprActor(parsed,parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]));
       setTime(0);
-      setResourceStatus('Local SPR and atlas saved on this device. They reload when the editor opens.');
+      setResourceStatus(persist?'Local SPR and atlas saved on this device. They reload when the editor opens.':'Original SPR and atlas loaded locally. Existing stored resources unchanged.');
     } catch (e) {
       if (version === importVersion.current) setError(String(e));
     }
@@ -83,7 +84,10 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
 
   useEffect(() => {
     let active = true;
-    void readSprResources().then(resources => {
+    void readSprResources().catch(()=>undefined).then(async resources => {
+      const stored=Boolean(resources);
+      resources ??= await readLocalServerSprResources();
+      if(active)onResourceStatus?.(stored?'IndexedDB: original resources found':resources?'Local folder: original resources found (IndexedDB unchanged)':'Original SPR/atlas unavailable');
       if (active && resources && importVersion.current === 0)
         void load([resources.sprite, resources.atlas], false);
     }).catch(e => { if (active) setError('Local resource storage unavailable: ' + String(e)); });
@@ -118,6 +122,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
 
   return <details className="p-3 text-xs text-slate-300 bg-slate-950">
     <summary>Original SPR pose inspector</summary>
+    <label><input type="checkbox" checked={cueFit} onChange={e=>setCueFit(e.target.checked)}/> Stage: Jump on hoop cues (fit to cue duration; native clock unverified)</label>
     <p className="my-2">Original quads and atlas UV; identity parents. Each link is selectable separately; its live actor binding is unresolved. Camera fits the whole animation without moving nodes. File-texture vertex/UV binding follows the native batch builder. Live scene parents and camera remain unverified.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
     <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />

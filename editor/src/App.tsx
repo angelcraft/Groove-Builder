@@ -1267,6 +1267,7 @@ export function App() {
               <div className={`${mobilePane === 'timeline' ? 'flex' : 'hidden lg:flex'} flex-1 flex-col min-w-0 h-full`}>
                 <div className="lg:hidden">
                   <StagePreview
+                    isPlaying={isPlaying}
                     timeline={timeline}
                     currentTick={currentTick}
                     bpm={bpm}
@@ -1317,6 +1318,7 @@ export function App() {
               >
                 <div className="hidden lg:block shrink-0">
                   <StagePreview
+                    isPlaying={isPlaying}
                     timeline={timeline}
                     currentTick={currentTick}
                     bpm={bpm}
@@ -1407,6 +1409,7 @@ export function App() {
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="rounded-xl border border-white/10 overflow-hidden">
                 <StagePreview
+                    isPlaying={isPlaying}
                   timeline={timeline}
                   currentTick={currentTick}
                   bpm={bpm}

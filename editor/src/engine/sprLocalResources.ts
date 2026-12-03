@@ -36,3 +36,15 @@ export async function writeSprResources(resources?: SprResources): Promise<void>
     });
   } finally { db.close(); }
 }
+
+// Only the explicitly configured loopback server exposes these two files.
+// Never overwrites an existing IndexedDB resource pair.
+export async function readLocalServerSprResources():Promise<SprResources|undefined>{
+  if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return;
+  const responses=await Promise.all(['/__local/ring/main.spr','/__local/ring/atlas.png'].map(url=>fetch(url,{cache:'no-store'})));
+  if(responses.some(r=>!r.ok))return;
+  const [sprite,atlas]=await Promise.all(responses.map(r=>r.blob()));
+  // An old SPA fallback can return HTML with status 200. Do not persist it.
+  if(sprite.type.includes('text/html')||!atlas.type.startsWith('image/png'))return;
+  return {sprite:new File([sprite],'main.spr'),atlas:new File([atlas],'atlas.png',{type:'image/png'})};
+}

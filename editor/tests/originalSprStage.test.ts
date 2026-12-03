@@ -4,6 +4,23 @@ import {renderStageFrame} from '../src/stage/stageRenderer.ts';
 import {customRemixCProject} from '../src/engine/customRemixC.ts';
 import {TPB} from '../src/engine/cues.ts';
 import type {NativeSpr} from '../src/engine/nativeSpr.ts';
+import {cueFitSprClock} from '../src/stage/originalSprStage.ts';
+
+test('default cue-fit Stage advances original keys on hoop cues without a manual inspector clock',()=>{
+  const spr:NativeSpr={names:['Jump'],links:[[0,0,0]],channels:[{next:0,keys:[
+    {duration:2,parts:[]},{duration:6,parts:[]},
+  ]}]};
+  const frame={spr,atlas:{} as HTMLImageElement,name:'Jump',actor:0,manualTime:99,cueFit:true};
+  const timeline=customRemixCProject().timeline;
+  assert.equal(cueFitSprClock(timeline,TPB,frame),0);
+  assert.equal(cueFitSprClock(timeline,2*TPB,frame),0);
+  assert.equal(cueFitSprClock(timeline,3*TPB,frame),2);
+  assert.equal(cueFitSprClock(timeline,4*TPB,frame),4);
+  assert.equal(cueFitSprClock(timeline,5*TPB,frame),0);
+  assert.equal(cueFitSprClock(timeline,32*TPB,frame),0);
+  assert.equal(cueFitSprClock(timeline,3*TPB,{...frame,cueFit:false}),99);
+  assert.equal(cueFitSprClock(timeline,3*TPB,{...frame,unitsPerBeat:12}),12);
+});
 
 test('main Stage uses original image quads in RING, changes game and returns without leaked actors',()=>{
   const draws:any[][]=[],text:string[]=[];

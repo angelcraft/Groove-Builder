@@ -1,3 +1,30 @@
+# 2026-12-03 - Local delivery and cue-driven main Stage
+
+Source base b58f281; build label cue-stage-20261203, build-info.json records
+build time. Loopback-only scripts/serve-local.mjs serves dist with no-store
+headers, plus exactly main.spr/atlas.png from an explicit --assets-dir or
+GROOVE_LOCAL_SPR_DIR. Nothing copied into dist/Git/remixes. Original IndexedDB
+pair is read first; local-folder fallback does not overwrite existing records.
+Stage displays the resource source independently of the collapsed inspector.
+
+Default Stage plays Jump from hoop cues; paused cue insertion auditions Jump
+without moving the transport. Cue-fit scales existing key durations to the
+catalog four-beat cue, explicitly an editor preview, NOT a measured native
+clock/FPS. Manual units and calibrated units/beat remain in the inspector.
+
+Service worker script is refreshed without clearing browser storage/reloading
+unsaved projects. New navigation policy NetworkFirst avoids stale app-shell
+navigation. No IndexedDB database/project deletion or blanket cache clearing.
+Existing browser test now covers closed-inspector main Stage cue insertion and
+local-storage preservation. Fresh-context tests cover both IndexedDB resources
+and automatic local-folder fallback. No direct access to user's open-browser
+IndexedDB: displayed Stage status reports that browser's actual read result.
+
+Local server launch: node scripts/serve-local.mjs --assets-dir <private folder>.
+Windows workspace launcher Abrir-Groove-Builder.cmd updated to use this server.
+Typecheck/build/PWA, focused clock/Stage tests and browser checks pass.
+Original scene camera, native rate, Idle and full scene remain separate work.
+
 # 2026-12-03 - Visible complete Jump pose: native file-texture binding
 
 Stage and existing inspector now use the native unit-quad/UV binding and file

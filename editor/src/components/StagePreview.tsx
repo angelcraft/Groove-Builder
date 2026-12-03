@@ -20,6 +20,7 @@ interface StagePreviewProps {
   timeline: Timeline;
   currentTick: number;
   bpm: number;
+  isPlaying?: boolean;
   sprites: Partial<Record<GameId, CustomSpriteConfig>>;
   prologueImageDataUrl?: string;
   vaultBindings?: Partial<Record<GameId, GameAssetBinding>>;
@@ -40,6 +41,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
   timeline,
   currentTick,
   bpm,
+  isPlaying = false,
   sprites,
   prologueImageDataUrl,
   vaultBindings,
@@ -50,6 +52,27 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [originalSpr,setOriginalSpr]=useState<OriginalSprFrame>();
+  const [originalResourceStatus,setOriginalResourceStatus]=useState('Checking local originals');
+  const knownCues=useRef(new Set(timeline.events.map(e=>e.id)));
+  const [audition,setAudition]=useState<{tick:number;start:number}>();
+  const [auditionTick,setAuditionTick]=useState<number>();
+  useEffect(()=>{
+    const added=timeline.events.filter(e=>!knownCues.current.has(e.id));
+    knownCues.current=new Set(timeline.events.map(e=>e.id));
+    const hoop=added.find(e=>e.op==='call'&&e.game==='RING'&&e.fn===0x217960);
+    if(hoop&&!isPlaying)setAudition({tick:hoop.tick,start:performance.now()});
+  },[timeline,isPlaying]);
+  useEffect(()=>{
+    if(!audition||isPlaying){setAuditionTick(undefined);return;}
+    let raf=0;
+    const step=()=>{
+      const age=(performance.now()-audition.start)/1000*bpm/60;
+      if(age>=4){setAuditionTick(undefined);setAudition(undefined);return;}
+      setAuditionTick(audition.tick+age*TPB);raf=requestAnimationFrame(step);
+    };
+    step();return()=>cancelAnimationFrame(raf);
+  },[audition,isPlaying,bpm]);
+  const stageTick=auditionTick??currentTick;
   const [previewPrologue, setPreviewPrologue] = useState(false);
   const [playalongMode, setPlayalongMode] = useState(false);
   const [lastHit, setLastHit] = useState<PlayalongHitResult | null>(null);
@@ -79,7 +102,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
     return map;
   }, [vaultAssets]);
 
-  const stageState = activeGameAtTick(timeline, currentTick);
+  const stageState = activeGameAtTick(timeline, stageTick);
 
   useEffect(() => {
     const activeKeys = new Set<string>();
@@ -151,7 +174,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
     if (!ctx) return;
     renderStageFrame(ctx, canvas.width, canvas.height, {
       timeline,
-      currentTick,
+      currentTick:stageTick,
       bpm,
       previewPrologue,
       sprites,
@@ -168,6 +191,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
   }, [
     timeline,
     currentTick,
+    stageTick,
     bpm,
     previewPrologue,
     sprites,
@@ -208,11 +232,11 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const state = activeGameAtTick(timeline, currentTick);
+  const state = activeGameAtTick(timeline, stageTick);
   const activeMeta = GAME_META[state.game];
 
   return (
-    <div className="flex flex-col bg-[#12161F] border-b border-white/10"><NativeSprPreview timeline={timeline} currentTick={currentTick} onStageFrame={setOriginalSpr} />
+    <div className="flex flex-col bg-[#12161F] border-b border-white/10"><NativeSprPreview timeline={timeline} currentTick={currentTick} onStageFrame={setOriginalSpr} onResourceStatus={setOriginalResourceStatus} />
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10">
         <div className="flex items-center gap-2 text-xs text-slate-300 min-w-0">
           <span
@@ -266,6 +290,9 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
         </div>
       </div>
 
+      <div className="px-3 py-1 text-[10px] text-slate-400" role="status">
+        Stage build: cue-stage-20261203 / {originalSpr ? 'Original SPR + atlas available' : 'Loading local original SPR + atlas'} / {originalResourceStatus}
+      </div>
       <div className={`relative w-full bg-[#090C11] flex items-center justify-center ${compact ? 'aspect-video' : 'aspect-video max-h-[480px]'}`}>
         <canvas
           ref={canvasRef}
