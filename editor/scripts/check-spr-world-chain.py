@@ -90,12 +90,39 @@ def main():
         if matrices != [expected_world,expected_uv]:
             raise AssertionError((flag,matrices))
         draw_math.append({'synthetic_texture_flag_198':flag,'world4x4':matrices[0],'uv4x4':matrices[1]})
-    doc = {'scope':'synthetic cached nodes and texture; original bounded math blocks, no live scene or unit-quad trace',
+    # Execute original CPU vertex/index generation, stopping before GPU allocation.
+    h.mu.reg_write(k.UC_ARM64_REG_SP,STK+0xf000)
+    h.mu.reg_write(k.UC_ARM64_REG_X0,backend)
+    h.mu.emu_start(G+0x50fd70,G+0x50fde0,count=100000,timeout=2_000_000)
+    if h.mu.reg_read(k.UC_ARM64_REG_PC)!=G+0x50fde0: raise RuntimeError('Vertex builder exit')
+    vertices=h.rq(G+0xd9dc58)
+    expected=[(-1,1,0,0,0),(-1,-1,0,0,1),(1,1,0,1,0),(1,-1,0,1,1)]
+    for batch in range(300):
+        for i,v in enumerate(expected):
+            actual=struct.unpack('<5fI',h.rd(vertices+(batch*4+i)*24,24))
+            if actual!=(*v,batch): raise AssertionError(('vertex',batch,i,actual))
+    h.mu.reg_write(k.UC_ARM64_REG_SP,STK+0xf000)
+    h.mu.emu_start(G+0x50fe30,G+0x50fe94,count=100000,timeout=2_000_000)
+    if h.mu.reg_read(k.UC_ARM64_REG_PC)!=G+0x50fe94: raise RuntimeError('Index builder exit')
+    indices=h.rq(G+0xd9dc68)
+    for batch in range(300):
+        actual=struct.unpack('<6H',h.rd(indices+batch*12,12))
+        if actual!=tuple(batch*4+i for i in [0,1,2,2,1,3]): raise AssertionError(('indices',batch))
+    # File loader argument immediately before constructor call, no filesystem stubs.
+    h.mu.emu_start(G+0x50f0f0,G+0x50f0fc,count=10)
+    if h.mu.reg_read(k.UC_ARM64_REG_W6)!=1: raise AssertionError('File orientation argument')
+    # Constructor stores saved w6 at +198; isolate this store from GPU init.
+    h.mu.reg_write(k.UC_ARM64_REG_X19,texture)
+    h.mu.reg_write(k.UC_ARM64_REG_W21,1)
+    h.mu.emu_start(G+0x510d14,G+0x510d18,count=1)
+    if h.rd(texture+0x198,1)!=b'\1': raise AssertionError('Texture orientation store')
+    doc = {'scope':'synthetic cached nodes and texture; original bounded math and unit builders, no live scene',
            'inputs':{'root':root,'p0':p0,'p1':p1,'local':local,'p2':p2,'tail':tail},
            'results':results,'draw_math':draw_math}
     if args.out: args.out.write_text(json.dumps(doc, indent=2)+'\n', encoding='utf-8')
     print('8/8 nonidentity slot/null combinations match the original composition block')
     print('2/2 synthetic texture-orientation branches match original vfunc A8 draw math')
+    print('300/300 original quad and index batches match; file loader orientation argument/store match')
 
 
 if __name__ == '__main__':

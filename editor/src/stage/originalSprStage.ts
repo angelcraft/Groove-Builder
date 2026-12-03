@@ -30,11 +30,11 @@ export function renderOriginalSprStage(ctx:CanvasRenderingContext2D,w:number,h:n
   try{
     ctx.fillStyle='#334155';ctx.fillRect(0,0,w,h);
     const time=originalSprClock(timeline,tick,frame);
-    const layers=sprPoseLayers(frame.spr,frame.name,time,frame.actor);
-    const view=sprFitView(sprAnimationBounds(frame.spr,frame.name,frame.actor),w,h,40);
+    const layers=sprPoseLayers(frame.spr,frame.name,time,frame.actor,'file-texture-fit');
+    const view=sprFitView(sprAnimationBounds(frame.spr,frame.name,frame.actor,'file-texture-fit'),w,h,40);
     for(const layer of layers)drawSprLayer(ctx,frame.atlas,layer,view);
     ctx.fillStyle='#f8fafc';ctx.font='11px sans-serif';ctx.textAlign='left';
     ctx.fillText(`Original SPR: ${frame.name} / link ${frame.actor ?? 'all'} / ${time.toFixed(2)} units`,12,h-24);
-    ctx.fillText('Native submit order; projection/blend pending. Clock is manual or user calibrated.',12,h-9);
+    ctx.fillText('Original file-texture geometry; fit camera. Live scene camera/blend pending.',12,h-9);
   }finally{ctx.restore();}
 }

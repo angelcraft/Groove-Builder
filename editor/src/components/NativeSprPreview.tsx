@@ -24,7 +24,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
   const [hashes,setHashes]=useState<{spr:string;atlas:string}>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const animationGeometry = useMemo(() => {
-    try { return {bounds:spr ? sprAnimationBounds(spr,name,actor) : undefined,error:''}; }
+    try { return {bounds:spr ? sprAnimationBounds(spr,name,actor,'file-texture-fit') : undefined,error:''}; }
     catch(e) { return {bounds:undefined,error:String(e)}; }
   }, [spr,name,actor]);
   const stageFrame=useMemo<OriginalSprFrame|undefined>(()=>spr&&atlas&&useInStage ?
@@ -97,7 +97,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
     if (!spr || !atlas) return;
     try {
       if(animationGeometry.error) throw Error(animationGeometry.error);
-      const pose = sprPoseLayers(spr,name,sampleTime,actor);
+      const pose = sprPoseLayers(spr,name,sampleTime,actor,'file-texture-fit');
       setLayers(pose);
       const view = sprFitView(animationGeometry.bounds,640,360);
       for (const layer of pose) {
@@ -118,7 +118,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
 
   return <details className="p-3 text-xs text-slate-300 bg-slate-950">
     <summary>Original SPR pose inspector</summary>
-    <p className="my-2">Original quads and atlas UV; identity parents. Each link is selectable separately; its live actor binding is unresolved. Camera fits the whole animation without moving nodes. Live parent transforms and final UV winding remain unverified.
+    <p className="my-2">Original quads and atlas UV; identity parents. Each link is selectable separately; its live actor binding is unresolved. Camera fits the whole animation without moving nodes. File-texture vertex/UV binding follows the native batch builder. Live scene parents and camera remain unverified.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
     <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />
     {resourceStatus && <p role="status" className="my-2">{resourceStatus}</p>}
@@ -145,7 +145,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
       <span>{sampleTime.toFixed(2)} SPR units</span>
     </div>}
     {spr && <div className="my-2">
-      <label><input type="checkbox" checked={useInStage} onChange={e=>setUseInStage(e.target.checked)} /> Use originals in Stage (diagnostic projection)</label>
+      <label><input type="checkbox" checked={useInStage} onChange={e=>setUseInStage(e.target.checked)} /> Use originals in Stage (fit camera)</label>
       <p>{hoopCatalogStatus(spr)}</p>
       <p>{alpha}</p>
       <label><input type="checkbox" checked={outlines} onChange={e=>setOutlines(e.target.checked)} /> Quad outlines</label>

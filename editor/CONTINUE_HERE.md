@@ -1,3 +1,22 @@
+# 2026-12-03 - Visible complete Jump pose: native file-texture binding
+
+Stage and existing inspector now use the native unit-quad/UV binding and file
+texture orientation. Original feet/body/face compose correctly in private Stage
+checks at 0,6,12,16,20,38 SPR units, without changing node translations.
+The 39 existing samples / 183 packets also match the new fit-view geometry
+within 1e-4; all vertices stay within the stable canvas fit bounds.
+
+Read docs/NATIVE_FRAME_REFERENCE.md (latest section). Existing native harness
+check now executes the original 300 quad/index batches and file flag argument/
+store, in addition to the prior 8 slot combinations / 2 texture flag branches.
+No extra inspector. Original SPR/PNG still auto-restore from local IndexedDB.
+
+This is a fit camera, NOT the original live scene camera. Manager/actor parents,
+viewport/projection, blend/shader and native scene clock remain unverified.
+No clip named Idle in this local type_00 SPR; do not rename a loop or fabricate
+an actor binding. Jump stepping works; full scene Idle/hoops/bubbles and 24-game
+asset discovery are still open. Keep original resources/private frames local.
+
 # 2026-12-03 — Native backend packet reference (base 85fe996)
 
 Read docs/NATIVE_FRAME_REFERENCE.md first. New capture-native-spr.py executes
