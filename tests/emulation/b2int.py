@@ -267,6 +267,10 @@ def counts_ok(env, slot, n=1):
 class Env:
     def __init__(s, kind, v0=True, cur_thread=True, ret_scene=RET_SCENE):
         s.kind = kind
+        s.runner_time = None
+        if os.environ.get("B2INT_PHASE3C") == "1":
+            from runner_time import RunnerTime
+            s.runner_time = RunnerTime()
         h = s.h = E.mk("HT2" if kind == "HT2" else "R21")
         peaks = {} if os.environ.get("B2INT_STACK") == "1" else None
         if peaks is not None: STACK_SAMPLES.append(peaks)
@@ -295,6 +299,9 @@ class Env:
     def build(s):
         trace = getattr(s, "clock_trace", None)
         if trace is not None: trace.attempt += 1
+        if s.runner_time is not None:
+            from runner_time import RunnerTime
+            s.runner_time = RunnerTime()
         h, S = s.h, s.S; h.phase = "ctor"; f0 = h.ri(s.flags)
         b = E.build(h, S, "HT2" if s.kind == "HT2" else "R21", 0)  # Seq + Stage through the MODULE ctor hook
         h.wi(b["seq"] + 8, 0xE); h.wi(b["seq"] + 0x18, -1)
@@ -305,10 +312,19 @@ class Env:
         for _ in range(n):
             trace = getattr(s, "clock_trace", None)
             if trace is not None: trace.frame += 1
-            for th in E.all_threads(h, b["runner"]):
-                if tstate(h, th) in (0, 1):
+            if s.runner_time is not None:
+                def step(th):
                     if trace is not None: trace.step = th
                     S.call(X.STEP, th)
+                s.runner_time.advance(
+                    lambda: E.all_threads(h, b["runner"]),
+                    lambda th: tstate(h, th),
+                    lambda th: h.ri(th + 0x278), step)
+            else:
+                for th in E.all_threads(h, b["runner"]):
+                    if tstate(h, th) in (0, 1):
+                        if trace is not None: trace.step = th
+                        S.call(X.STEP, th)
             if trace is not None: trace.step = None
     def run_to_finish(s, b, run_sym, maxk=80):
         for k in range(maxk):

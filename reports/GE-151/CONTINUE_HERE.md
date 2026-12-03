@@ -674,3 +674,36 @@ Pendiente repetir los nueve T10 localmente con el main privado. Sin sus
 trazas no está determinada la atribución harness/motor. No recompilar.
 El JSON es evidencia privada y puede contener direcciones de la emulación.
 Compartir sólo un resumen saneado.
+
+### Vencimientos compartidos en T10 C desde la traza de 858fb68
+
+El JSON privado recibido tiene nueve fallos y confirma que todos los workers
+arrancan con origen cero. En los frames 6/10, STEP reanuda el corte cuya
+espera programó 7680/15360 mientras otros workers siguen en 5280/12960.
+wait publica +0x278 antes de bloquear; STEP retorna al cuerpo de wait.
+Por tanto una ronda de STEP por nodo no representa un intervalo musical
+común. El fallo demostrado está en ese modelo de avance del harness.
+
+RunnerTime modela el dominio de vencimientos: elige el menor +0x278 de los
+trabajadores activos, avanza su tiempo de simulación y llama a STEP de los
+que vencen allí. Conserva el orden de lista en empates, descubre nuevos
+hijos al siguiente avance (que puede ser del mismo instante) y reinicia el
+dominio cuando se construye una nueva Seq/Runner en Retry. No escribe
++0x278, +0x10, señales ni estados. Un vencimiento atrasado hace fallar el
+caso con ambos tiempos, sin reajustarlo. La traza incluye runner_time para
+compararlo con origen, reloj individual, deuda y frame ordinal.
+
+Se activa en los nueve casos de C con B2INT_PHASE3C=1. Los escenarios previos
+mantienen su modelo para evitar atribuirles validación nueva. Barrera y
+join conservan la ruta existente y despiertan trabajadores cancelados
+mediante los eventos nativos. Los oráculos de orden, final, Quit, Retry,
+pila y trabajadores vivos se conservan.
+
+Regresión sin main: esperas de 960/1440 frente a 1920, empates, nuevo hijo
+al mismo vencimiento y rechazo de retroceso (3 tests). Pasan también los
+2 tests de traza y sintaxis. Esta corrección modela los vencimientos
+evidenciados por las esperas originales. No ejecuta el bucle superior del
+Runner original ni acredita su campo de reloj o frecuencia de actualización.
+Pendiente repetir T10 C con main retail privado para comprobar las nueve
+rutas nativas y cualquier deuda heredada adicional. El motor y el chart
+permanecen en las revisiones previas.

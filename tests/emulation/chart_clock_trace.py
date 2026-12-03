@@ -78,6 +78,7 @@ class ChartClockTrace:
         origin = self.origins.get(thread)
         self.rows.append(dict(
             sequence=len(self.rows), attempt=self.attempt, frame=self.frame,
+            runner_time=getattr(getattr(self.env, "runner_time", None), "now", None),
             step_thread=self.step, os_thread=self.env.S.cur, event=event,
             thread=thread, worker=self.workers.get(thread),
             parent=self.parents.get(thread), parent_state=self.state(self.parents.get(thread)),
@@ -88,4 +89,4 @@ class ChartClockTrace:
     def output(self):
         return dict(rows=self.rows, dropped=self.dropped,
                     frame_unit="one Env.tick sweep; no assumed conversion to native ticks",
-                    common_runner_clock="unidentified; not inferred from thread+0x278")
+                    common_runner_clock="harness scheduled deadline domain; native Runner clock field unidentified")
