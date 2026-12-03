@@ -1,0 +1,503 @@
+{
+ "kind": "grok-audit-pr9-emulation",
+ "audited_head": "d7dba85615550e8a50c2712272dc3c1aa7664815",
+ "author": "Grok Bot (auditor independiente GE-152)",
+ "main_image_sha256_private_not_published": "6b2f77bfb3111ebb58b5554254a8a5564384db2f91e081b1bc498191cbd734c5",
+ "builds_not_published": {
+  "d7dba85 --emulation nss": "deca8f2a0043d5d5a975dc4d53b7339914becaeb9deedf55f5b4520a7e9d7ea3",
+  "d7dba85 --emulation nso": "2af328e953b3ed6b38240768af9553069c86c8bdc2b95ec58529ec9da197db8c",
+  "d7dba85 production nss": "ed5d57f7365a184c4c3aa25283077dd53b87671bc8bbebc9d2a0c8c4e55fc0c3",
+  "d7dba85 production nso": "42ee517f51c8ec5e78a9b08388d488f89879ae028baa5b71c0da6659f8ac1b25",
+  "d7dba85 --emulation --volatile-diagnostic nso": "0692f38ed89954fcdc418e9d7d3955eba89ce49511f37cbb0ae25ac7aac45ed5"
+ },
+ "limits": {
+  "scheduler": "cooperativo, no Horizon",
+  "nn_fs": "FakeSD",
+  "switch_tested": false,
+  "installable": false
+ },
+ "codex_head": {
+  "cases": 54,
+  "failures": [
+   "V0/retry/immutable-A: AssertionError()",
+   "V0/A/retry in the finish frame (audit): Retry after finish tick did not reload the same Custom Remix {'safe_stop_at_ctor': True, 'diverted': False, 'construct_ids': ['org.groovebuilder.v0.a.4c38ff8c-158a-48e3-bc61-d1a17efac6c8']}"
+  ],
+  "results": [
+   {
+    "case": "HT2/finish",
+    "ok": true
+   },
+   {
+    "case": "HT2/abandon@2",
+    "ok": true
+   },
+   {
+    "case": "HT2/abandon@3",
+    "ok": true
+   },
+   {
+    "case": "HT2/retry(A->B)",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: stuck body",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: back",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: vptr",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: runner",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: cycle",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: state",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: incoherent",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: LR",
+    "ok": true
+   },
+   {
+    "case": "HT2/decision: foreign + no-next",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: seq",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: stage",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: thunk",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: mgr",
+    "ok": true
+   },
+   {
+    "case": "HT2/late spawn after cancel",
+    "ok": true
+   },
+   {
+    "case": "HT2/B2 not ready -> native",
+    "ok": true
+   },
+   {
+    "case": "HT2/exit without return scene",
+    "ok": true
+   },
+   {
+    "case": "R21L/finish",
+    "ok": true
+   },
+   {
+    "case": "R21L/abandon@2",
+    "ok": true
+   },
+   {
+    "case": "R21L/abandon@3",
+    "ok": true
+   },
+   {
+    "case": "R21L/retry(A->B)",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: stuck body",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: back",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: vptr",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: runner",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: cycle",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: state",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: incoherent",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: LR",
+    "ok": true
+   },
+   {
+    "case": "R21L/decision: foreign + no-next",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: seq",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: stage",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: thunk",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: mgr",
+    "ok": true
+   },
+   {
+    "case": "R21L/late spawn after cancel",
+    "ok": true
+   },
+   {
+    "case": "R21L/B2 not ready -> native",
+    "ok": true
+   },
+   {
+    "case": "R21L/exit without return scene",
+    "ok": true
+   },
+   {
+    "case": "V0/A/finish",
+    "ok": true
+   },
+   {
+    "case": "V0/A/abandon",
+    "ok": true
+   },
+   {
+    "case": "V0/B/finish",
+    "ok": true
+   },
+   {
+    "case": "V0/B/abandon",
+    "ok": true
+   },
+   {
+    "case": "V0/retry/immutable-A",
+    "ok": false
+   },
+   {
+    "case": "V0/retry/immutable-A (k=2, audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry->same (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/B/retry->same (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry x3 -> finish (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/B/retry x2 -> abandon (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry after late spawn (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry in the finish frame (audit)",
+    "ok": false
+   },
+   {
+    "case": "V0/A/ctor in session without retry bit (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A->B->A same boot (audit)",
+    "ok": true
+   }
+  ]
+ },
+ "grok_proposal_f65c778_same_cases": {
+  "note": "V0/retry/immutable-A* fallan por dise\u00f1o: la propuesta exige adem\u00e1s la petici\u00f3n setNextScene(seq, id actual); el caso de Codex s\u00f3lo pone el bit 0",
+  "cases": 53,
+  "failures": [
+   "V0/retry/immutable-A: AssertionError()",
+   "V0/retry/immutable-A (k=2, audit): AssertionError()"
+  ],
+  "results": [
+   {
+    "case": "HT2/finish",
+    "ok": true
+   },
+   {
+    "case": "HT2/abandon@2",
+    "ok": true
+   },
+   {
+    "case": "HT2/abandon@3",
+    "ok": true
+   },
+   {
+    "case": "HT2/retry(A->B)",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: stuck body",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: back",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: vptr",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: runner",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: cycle",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: state",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: incoherent",
+    "ok": true
+   },
+   {
+    "case": "HT2/fail: LR",
+    "ok": true
+   },
+   {
+    "case": "HT2/decision: foreign + no-next",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: seq",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: stage",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: thunk",
+    "ok": true
+   },
+   {
+    "case": "HT2/tripwire: mgr",
+    "ok": true
+   },
+   {
+    "case": "HT2/late spawn after cancel",
+    "ok": true
+   },
+   {
+    "case": "HT2/B2 not ready -> native",
+    "ok": true
+   },
+   {
+    "case": "HT2/exit without return scene",
+    "ok": true
+   },
+   {
+    "case": "R21L/finish",
+    "ok": true
+   },
+   {
+    "case": "R21L/abandon@2",
+    "ok": true
+   },
+   {
+    "case": "R21L/abandon@3",
+    "ok": true
+   },
+   {
+    "case": "R21L/retry(A->B)",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: stuck body",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: back",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: vptr",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: runner",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: cycle",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: state",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: incoherent",
+    "ok": true
+   },
+   {
+    "case": "R21L/fail: LR",
+    "ok": true
+   },
+   {
+    "case": "R21L/decision: foreign + no-next",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: seq",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: stage",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: thunk",
+    "ok": true
+   },
+   {
+    "case": "R21L/tripwire: mgr",
+    "ok": true
+   },
+   {
+    "case": "R21L/late spawn after cancel",
+    "ok": true
+   },
+   {
+    "case": "R21L/B2 not ready -> native",
+    "ok": true
+   },
+   {
+    "case": "R21L/exit without return scene",
+    "ok": true
+   },
+   {
+    "case": "V0/A/finish",
+    "ok": true
+   },
+   {
+    "case": "V0/A/abandon",
+    "ok": true
+   },
+   {
+    "case": "V0/B/finish",
+    "ok": true
+   },
+   {
+    "case": "V0/B/abandon",
+    "ok": true
+   },
+   {
+    "case": "V0/retry/immutable-A",
+    "ok": false
+   },
+   {
+    "case": "V0/retry/immutable-A (k=2, audit)",
+    "ok": false
+   },
+   {
+    "case": "V0/A/retry->same (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/B/retry->same (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry x3 -> finish (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/B/retry x2 -> abandon (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry after late spawn (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/retry in the finish frame (audit)",
+    "ok": true
+   },
+   {
+    "case": "V0/A/ctor in session without retry bit (audit)",
+    "ok": true
+   }
+  ]
+ },
+ "aba_same_boot": {
+  "persistent_profile": [
+   [
+    "A",
+    1,
+    4
+   ],
+   [
+    "B",
+    0,
+    null
+   ],
+   [
+    "A",
+    0,
+    null
+   ]
+  ],
+  "volatile_diagnostic_profile": [
+   [
+    "A",
+    1,
+    6
+   ],
+   [
+    "B",
+    1,
+    6
+   ],
+   [
+    "A",
+    1,
+    6
+   ]
+  ],
+  "legend": "(slot, launches, phase tras volver al mapa: 4 Pending, 6 VolatileClosed)"
+ }
+}

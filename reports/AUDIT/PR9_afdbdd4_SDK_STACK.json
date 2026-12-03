@@ -1,0 +1,239 @@
+{
+ "sdk": {
+  "module": "nnSdk 21.4.0 Release",
+  "nso_build_id_prefix": "cff2680fe74cb7d8",
+  "main_plt_imports_resolved": "252/252",
+  "required_symbols_present": "18/18",
+  "flat_image_sha256_prefix": "2d31d617",
+  "note": "sdk module and flat image are private; not committed"
+ },
+ "sdk_bound_bytes": {
+  "direct": {
+   "_ZN2nn2fs10CreateFileEPKcl": 2160,
+   "_ZN2nn2fs10DeleteFileEPKc": 2768,
+   "_ZN2nn2fs10RenameFileEPKcS2_": 2368,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": 112,
+   "_ZN2nn2fs11MountSdCardEPKc": 4912,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": 2144,
+   "_ZN2nn2fs15CreateDirectoryEPKc": 2688,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": 1952,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": 784,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": 1296,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": 1728,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": 1968,
+   "_ZN2nn2os13GetSystemTickEv": 0,
+   "_ZN2nn2os16GetCurrentThreadEv": 0,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": 0,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": 0,
+   "memcpy": 0,
+   "memset": 0
+  },
+  "ns": {
+   "_ZN2nn2fs10CreateFileEPKcl": 7408,
+   "_ZN2nn2fs10DeleteFileEPKc": 8912,
+   "_ZN2nn2fs10RenameFileEPKcS2_": 8512,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": 112,
+   "_ZN2nn2fs11MountSdCardEPKc": 10640,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": 8288,
+   "_ZN2nn2fs15CreateDirectoryEPKc": 8832,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": 8096,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": 6848,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": 6736,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": 6736,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": 6736,
+   "_ZN2nn2os13GetSystemTickEv": 0,
+   "_ZN2nn2os16GetCurrentThreadEv": 0,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": 0,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": 0,
+   "memcpy": 0,
+   "memset": 0
+  },
+  "nsx": {
+   "_ZN2nn2fs10CreateFileEPKcl": 11824,
+   "_ZN2nn2fs10DeleteFileEPKc": 13296,
+   "_ZN2nn2fs10RenameFileEPKcS2_": 12896,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": 112,
+   "_ZN2nn2fs11MountSdCardEPKc": 15024,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": 12672,
+   "_ZN2nn2fs15CreateDirectoryEPKc": 13216,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": 12480,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": 11232,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": 11120,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": 11120,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": 11120,
+   "_ZN2nn2os13GetSystemTickEv": 0,
+   "_ZN2nn2os16GetCurrentThreadEv": 0,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": 0,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": 0,
+   "memcpy": 0,
+   "memset": 0
+  }
+ },
+ "sdk_recursive_scc": {
+  "direct": {
+   "_ZN2nn2fs10CreateFileEPKcl": false,
+   "_ZN2nn2fs10DeleteFileEPKc": true,
+   "_ZN2nn2fs10RenameFileEPKcS2_": true,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": false,
+   "_ZN2nn2fs11MountSdCardEPKc": true,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": true,
+   "_ZN2nn2fs15CreateDirectoryEPKc": true,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": true,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": true,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": true,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": false,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": true,
+   "_ZN2nn2os13GetSystemTickEv": false,
+   "_ZN2nn2os16GetCurrentThreadEv": false,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": false,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": false,
+   "memcpy": false,
+   "memset": false
+  },
+  "ns": {
+   "_ZN2nn2fs10CreateFileEPKcl": true,
+   "_ZN2nn2fs10DeleteFileEPKc": true,
+   "_ZN2nn2fs10RenameFileEPKcS2_": true,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": false,
+   "_ZN2nn2fs11MountSdCardEPKc": true,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": true,
+   "_ZN2nn2fs15CreateDirectoryEPKc": true,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": true,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": true,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": true,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": true,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": true,
+   "_ZN2nn2os13GetSystemTickEv": false,
+   "_ZN2nn2os16GetCurrentThreadEv": false,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": false,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": false,
+   "memcpy": false,
+   "memset": false
+  },
+  "nsx": {
+   "_ZN2nn2fs10CreateFileEPKcl": true,
+   "_ZN2nn2fs10DeleteFileEPKc": true,
+   "_ZN2nn2fs10RenameFileEPKcS2_": true,
+   "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE": false,
+   "_ZN2nn2fs11MountSdCardEPKc": true,
+   "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc": true,
+   "_ZN2nn2fs15CreateDirectoryEPKc": true,
+   "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": true,
+   "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm": true,
+   "_ZN2nn2fs9CloseFileENS0_10FileHandleE": true,
+   "_ZN2nn2fs9FlushFileENS0_10FileHandleE": true,
+   "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE": true,
+   "_ZN2nn2os13GetSystemTickEv": false,
+   "_ZN2nn2os16GetCurrentThreadEv": false,
+   "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE": false,
+   "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE": false,
+   "memcpy": false,
+   "memset": false
+  }
+ },
+ "sdk_max": {
+  "direct": 4912,
+  "ns": 10640,
+  "nsx": 15024
+ },
+ "sdk_cuts": [
+  "Abort",
+  "OnAssertionFailure",
+  "AssertionFailure",
+  "4diag6detail",
+  "6detail9LogImpl",
+  "_ZN2nn4diag",
+  "UnexpectedDefaultImpl",
+  "AccessLog",
+  "LogErrorMessage",
+  "LogResultErrorMessage",
+  "DumpUnclosedAccessorList"
+ ],
+ "sdk_family_extra": [
+  "nn::sf",
+  "nn::os",
+  "nn::lmem",
+  "nn::mem",
+  "nn::util"
+ ],
+ "method": "Heuristic: recursion SCCs counted once (max frame), blr unresolved counted as leaf; modes: direct=vcalls as leaves, ns=same-namespace vtable families + extras, nsx=ns + unnamed families",
+ "thread_start": {
+  "exports": {
+   "_ZN2nn2os6detail26ThreadManagerImplByHorizon12CreateThreadEPNS0_10ThreadTypeEPFvS4_Ei": "0x151fb0",
+   "_ZN2nn2os6detail13ThreadManager12CreateThreadEPNS0_10ThreadTypeEPFvPvES5_S5_mii": "0x14b6e0"
+  },
+  "kernel_entry": {
+   "offset": "0x1528b0",
+   "frame": 32
+  },
+  "thread_invoke": {
+   "offset": "0x14b8f0",
+   "frame": 48
+  },
+  "stack_top_reserved": 32,
+  "game_chain": [
+   {
+    "offset": "0x4dfb20",
+    "frame": 32
+   },
+   {
+    "offset": "0x514a40",
+    "frame": 32
+   },
+   {
+    "offset": "0x4212a0",
+    "frame": 0
+   }
+  ],
+  "bottom_total": 176
+ },
+ "stacks": {
+  "main": 1048576,
+  "script_threads": 65536,
+  "script_thread_creation": [
+   "0x27ff14",
+   "0x514ea4 (0x10000)"
+  ]
+ },
+ "totals": {
+  "thread_callbacks_on_script_thread": {
+   "own_only": 11120,
+   "via_external": {
+    "direct": 5200,
+    "ns": 10928,
+    "nsx": 15312
+   },
+   "note": "externals from callbacks are game cue fns (hoop 240 B, frog3 304 B + unresolved virtual calls); SDK max used as cover"
+  },
+  "hooks_in_game_context": {
+   "own_only": 22688,
+   "via_sdk": {
+    "direct": 8784,
+    "ns": 14512,
+    "nsx": 18896
+   },
+   "plus": "native game depth D at hook site (unmeasured)",
+   "max_D_for_64KiB": {
+    "direct": 42848,
+    "ns": 42848,
+    "nsx": 42848
+   },
+   "max_D_for_1MiB": {
+    "direct": 1025888,
+    "ns": 1025888,
+    "nsx": 1025888
+   }
+  }
+ },
+ "unproven": [
+  "virtual calls (sf/IPC proxies) resolved only by namespace-family heuristic",
+  "residual SCCs (fs proxy lazy init, 6 fns; family SCCs) counted once",
+  "native game depth at each hook site",
+  "which thread runs each hook (beyond spawnR21 callbacks)",
+  "error/access-log paths cut (AccessLog, LogErrorMessage, diag/Abort)"
+ ],
+ "formatter": {
+  "printf_core_frame": 8240,
+  "decision": "not implemented: not required for margin on current evidence; revisit if measured D > ~40 KB on a 64 KiB thread"
+ }
+}

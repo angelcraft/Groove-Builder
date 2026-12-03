@@ -1,0 +1,361 @@
+{
+ "builds": {
+  "ab_only_volatile_real (3a55df7 engine sources)": {
+   "cycles": [],
+   "dynamic_sp_functions": [],
+   "groups": {
+    "b2_destroy_entry": {
+     "own_bound": 12592,
+     "sp_at_external_call": 1760
+    },
+    "remix_thread_callbacks": {
+     "own_bound": 10944,
+     "sp_at_external_call": 112
+    },
+    "trampolines_b2_r21_legacy": {
+     "own_bound": 21744,
+     "sp_at_external_call": 320
+    },
+    "v0_entries": {
+     "own_bound": 22688,
+     "sp_at_external_call": 3872
+    }
+   },
+   "indirect_sites": {
+    "external": 263,
+    "unresolved": 84
+   },
+   "roots": 50,
+   "worst_external_path": [
+    [
+     "groove_v0_map_init_entry",
+     80
+    ],
+    [
+     "groove_v0_dispatch",
+     384
+    ],
+    [
+     "groove_v0_persist_bound",
+     144
+    ],
+    [
+     "_ZN6groove2v09Execution7persistERNS0_3gsv2IOE",
+     512
+    ],
+    [
+     "_ZN6groove2v03gsv6commitERNS1_2IOEPKcRKNS1_6IntentE",
+     2240
+    ],
+    [
+     "_ZZN6groove2v03gsv6commitERNS1_2IOEPKcRKNS1_6IntentEENKUlbE_clEb",
+     32
+    ],
+    [
+     "_ZN6groove2v06FileIOIN12_GLOBAL__N_19V0NnFilesEE6removeEPKc",
+     416
+    ],
+    [
+     "_ZN12_GLOBAL__N_16v0PathEPKcRA192_cb",
+     64
+    ],
+    [
+     "<external call>",
+     0
+    ]
+   ],
+   "worst_own": 22688,
+   "worst_path": [
+    [
+     "groove_v0_map_init_entry",
+     80
+    ],
+    [
+     "groove_v0_dispatch",
+     384
+    ],
+    [
+     "_ZN12_GLOBAL__N_19v0MapInitEv",
+     144
+    ],
+    [
+     "_ZN6groove2v06Loader4loadERKNS0_6SourceEb",
+     544
+    ],
+    [
+     "_ZN6groove2v015runtimeTimelineERKNS0_7PackageERNS_13MultiTimelineE",
+     896
+    ],
+    [
+     "_ZN6groove8parseGtfERNS_13MultiTimelineEPKcl",
+     48
+    ],
+    [
+     "_ZN6groove7gtfpriv12parseGtfImplERNS_13MultiTimelineEPKcl",
+     64
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv9emitRangeERNS_13MultiTimelineEiib",
+     592
+    ],
+    [
+     "_ZN6groove7gtfpriv12collectBlockEiiPKcRiRNS_13MultiTimelineE",
+     464
+    ],
+    [
+     "snprintf",
+     256
+    ],
+    [
+     "vsnprintf",
+     304
+    ],
+    [
+     "vfprintf",
+     384
+    ],
+    [
+     "printf_core",
+     8240
+    ],
+    [
+     "__divtf3",
+     48
+    ],
+    [
+     "__divXf3__.294",
+     432
+    ],
+    [
+     "wideMultiply.298",
+     336
+    ]
+   ],
+   "worst_sp_at_external_call": 3872
+  },
+  "full_persistent_real (1e74549)": {
+   "cycles": [],
+   "dynamic_sp_functions": [],
+   "groups": {
+    "b2_destroy_entry": {
+     "own_bound": 14144,
+     "sp_at_external_call": 3312
+    },
+    "remix_thread_callbacks": {
+     "own_bound": 10944,
+     "sp_at_external_call": 112
+    },
+    "trampolines_b2_r21_legacy": {
+     "own_bound": 22720,
+     "sp_at_external_call": 2768
+    },
+    "v0_entries": {
+     "own_bound": 22624,
+     "sp_at_external_call": 3872
+    }
+   },
+   "indirect_sites": {
+    "external": 458,
+    "unresolved": 85
+   },
+   "roots": 57,
+   "worst_own": 22720,
+   "worst_sp_at_external_call": 3872
+  },
+  "full_volatile_real (1e74549)": {
+   "cycles": [],
+   "dynamic_sp_functions": [],
+   "groups": {
+    "b2_destroy_entry": {
+     "own_bound": 12592,
+     "sp_at_external_call": 1760
+    },
+    "remix_thread_callbacks": {
+     "own_bound": 10944,
+     "sp_at_external_call": 112
+    },
+    "trampolines_b2_r21_legacy": {
+     "own_bound": 22720,
+     "sp_at_external_call": 2768
+    },
+    "v0_entries": {
+     "own_bound": 22624,
+     "sp_at_external_call": 3872
+    }
+   },
+   "indirect_sites": {
+    "external": 440,
+    "unresolved": 85
+   },
+   "roots": 57,
+   "worst_own": 22720,
+   "worst_sp_at_external_call": 3872
+  }
+ },
+ "game_helpers": {
+  "cue KAERU.frog3": {
+   "bytes_to_first_unresolved": 304,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 2,
+   "offset": "0x1b8db0",
+   "recursive": false,
+   "sdk_leaves": [
+    "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE",
+    "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE"
+   ]
+  },
+  "cue RING.hoop": {
+   "bytes_to_first_unresolved": 240,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 2,
+   "offset": "0x217960",
+   "recursive": false,
+   "sdk_leaves": [
+    "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE",
+    "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE"
+   ]
+  },
+  "gameFree": {
+   "bytes_to_first_unresolved": 0,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 1,
+   "offset": "0x4e04e0",
+   "recursive": false,
+   "sdk_leaves": []
+  },
+  "gameNew": {
+   "bytes_to_first_unresolved": 32,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 1,
+   "offset": "0x4e02f0",
+   "recursive": false,
+   "sdk_leaves": [
+    "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE"
+   ]
+  },
+  "getScene": {
+   "bytes_to_first_unresolved": 0,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 0,
+   "offset": "0x4d9dc0",
+   "recursive": false,
+   "sdk_leaves": []
+  },
+  "getScenePtr": {
+   "bytes_to_first_unresolved": 0,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 1,
+   "offset": "0x4d9ea0",
+   "recursive": false,
+   "sdk_leaves": []
+  },
+  "memcpy(plt)": {
+   "bytes_to_first_unresolved": 0,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 0,
+   "offset": "0xa65c70",
+   "recursive": false,
+   "sdk_leaves": [
+    "memcpy"
+   ]
+  },
+  "memset(plt)": {
+   "bytes_to_first_unresolved": 0,
+   "dynamic_sp": false,
+   "indirect_calls_unresolved": 0,
+   "offset": "0xa65c50",
+   "recursive": false,
+   "sdk_leaves": [
+    "memset"
+   ]
+  }
+ },
+ "game_threads": {
+  "game_created_threads": "nn::os::CreateThread via one wrapper (0x4DFA20); both call sites pass 0x10000",
+  "main_thread_stack_npdm": "0x100000"
+ },
+ "kind": "ge152-static-stack-summary-v1",
+ "note": "own-module frames: sum of SP decrements per function; indirect calls resolved or folded by role; game/SDK callees external",
+ "sdk_frames": "not measured: the sdk module is not available; run with --sdk <private image> to fill",
+ "sdk_symbols_resolved_by_engine": [
+  "_ZN2nn2fs10CreateFileEPKcl",
+  "_ZN2nn2fs10DeleteFileEPKc",
+  "_ZN2nn2fs10RenameFileEPKcS2_",
+  "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE",
+  "_ZN2nn2fs11MountSdCardEPKc",
+  "_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc",
+  "_ZN2nn2fs15CreateDirectoryEPKc",
+  "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci",
+  "_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm",
+  "_ZN2nn2fs9CloseFileENS0_10FileHandleE",
+  "_ZN2nn2fs9FlushFileENS0_10FileHandleE",
+  "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE",
+  "_ZN2nn2os13GetSystemTickEv",
+  "_ZN2nn2os16GetCurrentThreadEv"
+ ],
+ "tool": "tools/stack_bound_arm64.py"
+}
