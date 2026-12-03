@@ -5,6 +5,7 @@ import type { Timeline } from '../engine/gtfEngine.ts';
 import { drawSprLayer, sprPoseLayers, sprAnimationBounds, sprFitView, type SprLayer } from '../engine/sprGeometry.ts';
 import { sprActorLinks, preferredSprActor, hoopCatalogStatus } from '../engine/hoopCatalog.ts';
 import {originalSprClock,type OriginalSprFrame} from '../stage/originalSprStage.ts';
+import {NativeFrameTraceInspector} from './NativeFrameTrace.tsx';
 
 export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timeline: Timeline; currentTick: number; onStageFrame?:(frame:OriginalSprFrame|undefined)=>void}) {
   const [spr, setSpr] = useState<NativeSpr>();
@@ -20,6 +21,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
   const [solo, setSolo] = useState('');
   const [outlines, setOutlines] = useState(false);
   const [alpha, setAlpha] = useState('');
+  const [hashes,setHashes]=useState<{spr:string;atlas:string}>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const animationGeometry = useMemo(() => {
     try { return {bounds:spr ? sprAnimationBounds(spr,name,actor) : undefined,error:''}; }
@@ -45,7 +47,8 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
       if (!sprite || !png) throw Error('Select both the original SPR and its decoded PNG atlas.');
       if (sprite.size > 16*1024*1024 || png.size > 32*1024*1024)
         throw Error('SPR or atlas exceeds the local import size limit');
-      const parsed = parseNativeSpr(await sprite.arrayBuffer());
+      const spriteBytes=await sprite.arrayBuffer();
+      const parsed = parseNativeSpr(spriteBytes);
       const url = URL.createObjectURL(png);
       const image = new Image();
       try {
@@ -64,6 +67,10 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
       let clear=0, partial=0;
       for(let i=3;i<rgba.length;i+=4) { if(rgba[i]===0) clear++; else if(rgba[i]<255) partial++; }
       setAlpha(`${image.width} x ${image.height}; alpha: ${clear} transparent, ${partial} partial pixels`);
+      const hash=async(b:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
+      const [sprHash,atlasHash]=await Promise.all([hash(spriteBytes),png.arrayBuffer().then(hash)]);
+      if(version!==importVersion.current)return;
+      setHashes({spr:sprHash,atlas:atlasHash});
       setSpr(parsed); setAtlas(image); setSolo('');
       setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]);
       setActor(preferredSprActor(parsed,parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]));
@@ -153,6 +160,7 @@ export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timel
         </li>)}</ol>
       </details>
     </div>}
+    <NativeFrameTraceInspector spr={spr} hashes={hashes}/>
     {error && <p role="alert">{error}</p>}
     <canvas ref={canvas} width={640} height={360} aria-label="Original SPR pose" className="w-full object-contain" style={{backgroundColor:'#475569',backgroundImage:'conic-gradient(#334155 25%, transparent 0 50%, #334155 0 75%, transparent 0)',backgroundSize:'24px 24px'}} />
   </details>;

@@ -23,6 +23,7 @@ export interface StageRenderOptions {
   vaultAssetsById?: Map<string, LocalAssetRecord>;
   vaultImageCache?: Map<string, HTMLImageElement>;
   originalSpr?:OriginalSprFrame;
+  originalsOnly?:boolean;
 }
 
 function drawRoundedRect(
@@ -78,11 +79,19 @@ function drawGameSceneLayer(
   vaultImageCache: Map<string, HTMLImageElement> | undefined,
   lastPlayalongHit?: PlayalongHitResult | null,
   playalongMode?: boolean,
-  originalSpr?:OriginalSprFrame
+  originalSpr?:OriginalSprFrame,
+  originalsOnly=false
 ) {
   if(game==='RING'&&originalSpr){
     try {renderOriginalSprStage(ctx,w,h,timeline,currentTick,originalSpr);}
     catch(e){ctx.fillStyle='#334155';ctx.fillRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillText(String(e),12,h/2);}
+    return;
+  }
+  if(originalsOnly){
+    ctx.fillStyle='#18212f';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#e2e8f0';ctx.font='14px sans-serif';ctx.textAlign='center';
+    ctx.fillText(`${GAME_META[game].title}: original scene resources pending`,w/2,h/2);
+    ctx.font='11px sans-serif';ctx.fillText('No substitute character or guessed scene placement is rendered.',w/2,h/2+24);
     return;
   }
   renderMinigameScene(ctx, w, h, {
@@ -516,6 +525,7 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
     vaultAssetsById,
     vaultImageCache,
     originalSpr,
+    originalsOnly,
   } = opts;
   ctx.clearRect(0, 0, w, h);
 
@@ -594,7 +604,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultImageCache,
       lastPlayalongHit,
       playalongMode,
-      originalSpr
+      originalSpr,
+      originalsOnly
     );
 
     ctx.save();
@@ -620,7 +631,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultImageCache,
       lastPlayalongHit,
       playalongMode,
-      originalSpr
+      originalSpr,
+      originalsOnly
     );
     ctx.restore();
 
@@ -645,7 +657,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultImageCache,
       lastPlayalongHit,
       playalongMode,
-      originalSpr
+      originalSpr,
+      originalsOnly
     );
   }
 

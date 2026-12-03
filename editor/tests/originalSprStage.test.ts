@@ -19,8 +19,9 @@ test('main Stage uses original image quads in RING, changes game and returns wit
   for(const [beat,isRing] of [[15,true],[16,false],[31,false],[32,true]] as const){
     draws.length=0;text.length=0;
     renderStageFrame(ctx,640,360,{timeline,currentTick:beat*TPB,previewPrologue:false,
-      sprites:{},spriteImageCache:new Map(),originalSpr:{spr,atlas,name:'Jump',actor:0,manualTime:0}});
+      sprites:{},spriteImageCache:new Map(),originalsOnly:true,originalSpr:{spr,atlas,name:'Jump',actor:0,manualTime:0}});
     assert.equal(draws.some(d=>d[0]===atlas),isRing,`beat ${beat}`);
     assert.equal(text.some(t=>t.startsWith('Original SPR:')),isRing);
+    if(!isRing)assert(text.some(t=>t.includes('original scene resources pending')));
   }
 });

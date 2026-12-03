@@ -163,6 +163,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
       vaultAssetsById,
       vaultImageCache: vaultImageManagerRef.current?.getReadonlyImageMap(),
       originalSpr,
+      originalsOnly:true,
     });
   }, [
     timeline,

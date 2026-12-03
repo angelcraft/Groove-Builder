@@ -277,10 +277,9 @@ export function App() {
   }, [timeline.events, timeline.finish]);
   useEffect(() => {
     bpmRef.current = bpm;
-  }, [bpm]);
-  useEffect(() => {
     musicOffsetRef.current = musicOffsetSec;
-  }, [musicOffsetSec]);
+    audioRef.current?.updatePlaybackTiming(bpm,musicOffsetSec);
+  }, [bpm,musicOffsetSec]);
   useEffect(() => {
     metronomeRef.current = metronomeOn;
   }, [metronomeOn]);
@@ -289,8 +288,9 @@ export function App() {
   }, [cueSfxOn]);
 
   const stopPlayback = useCallback(() => {
+    const tick=audioRef.current?.pausePlayback();
+    if(tick!==undefined)setCurrentTick(tick);
     setIsPlaying(false);
-    audioRef.current?.stopPlayback();
   }, []);
 
   const startPlayback = useCallback(() => {
@@ -700,23 +700,31 @@ export function App() {
   }, [patternDraftName, selectedEvents, selectedGame, showToast]);
 
   // Audio Loading
+  const musicImportVersion=useRef(0);
   const handleUploadMusic = useCallback(
     async (file: File) => {
+      const version=++musicImportVersion.current;
+      audioRef.current?.cancelPendingMusicLoad();
+      stopPlayback();
       try {
         const buffer = await file.arrayBuffer();
+        if(version!==musicImportVersion.current)return;
         const { duration, peaks } = await audioRef.current!.loadAudioBuffer(buffer);
+        if(version!==musicImportVersion.current)return;
         setMusicFile({ name: file.name, buffer, mime: file.type || 'audio/*' });
         setMusicDurationSec(duration);
         setWaveformPeaks(peaks);
         showToast(`Loaded audio: ${file.name} (${duration.toFixed(1)}s)`);
       } catch (e) {
+        if(version!==musicImportVersion.current)return;
         showToast(`Could not decode audio: ${e instanceof Error ? e.message : String(e)}`, 'error');
       }
     },
-    [showToast]
+    [showToast,stopPlayback]
   );
 
   const handleClearMusic = useCallback(() => {
+    ++musicImportVersion.current;
     audioRef.current?.clearMusic();
     setMusicFile(null);
     setMusicDurationSec(0);

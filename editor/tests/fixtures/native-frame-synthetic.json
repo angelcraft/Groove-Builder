@@ -1,0 +1,224 @@
+{
+  "format": "groove-native-spr-trace/1",
+  "game": "RING",
+  "build": "03FF4A3B",
+  "provenance": {
+    "scope": "bounded-original-backend",
+    "controlsKind": "synthetic-controls",
+    "controlsSource": "Synthetic fixture, nonidentity projective matrix and colors; no original resource values",
+    "gpuState": "stubbed",
+    "sampler": "host hold-step; native-reader checked",
+    "submitOrder": "0x5001C0 static reverse walk; children unresolved",
+    "mainSha256": "87e4650afe8ec3c35c462a6ef3d20f3f818808c788815b6c456cc48853a5f722",
+    "sprSha256": "7d278212a624d1aba63ce2bdbf6464df3decba8cdc29188248d3dc172222a775",
+    "atlasSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "animation": "Jump",
+  "atlasSize": [
+    64,
+    64
+  ],
+  "context": {
+    "kind": "synthetic-controls",
+    "source": "Synthetic fixture, nonidentity projective matrix and colors; no original resource values",
+    "root": [
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0
+    ],
+    "slot0": null,
+    "slot1": null,
+    "local": [
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    "slot2": null,
+    "tail": [
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    "projection": [
+      1.2,
+      0.1,
+      0.2,
+      0.3,
+      -0.4,
+      0.9,
+      0.8,
+      0.2,
+      0.5,
+      0.1,
+      1.3,
+      -0.2,
+      5,
+      -3,
+      0.4,
+      1
+    ],
+    "modulate": [
+      0.9,
+      0.8,
+      0.7,
+      0.6
+    ],
+    "add": [
+      0.1,
+      0.2,
+      0.3,
+      0.4
+    ],
+    "atlasSize": [
+      64,
+      64
+    ],
+    "textureFlag198": 0,
+    "stateWords": [
+      0,
+      0,
+      0
+    ]
+  },
+  "frames": [
+    {
+      "time": 0,
+      "channel": 0,
+      "linkIndex": 0,
+      "packets": []
+    },
+    {
+      "time": 6,
+      "channel": 0,
+      "linkIndex": 0,
+      "packets": [
+        {
+          "spriteIndex": 1,
+          "rectIndex": 1,
+          "rect": [
+            10,
+            10,
+            20,
+            20
+          ],
+          "localMatrix": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            -12.5,
+            3.0,
+            0.0
+          ],
+          "worldMatrix": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            -2.5,
+            3.0,
+            0.0
+          ],
+          "drawMatrix": [
+            12.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            -9.0,
+            -8.0,
+            -2.0,
+            0.5,
+            0.10000000149011612,
+            1.2999999523162842,
+            -0.20000000298023224,
+            0.7999997138977051,
+            -0.5500001907348633,
+            2.3000001907348633,
+            0.8500000238418579
+          ],
+          "uvMatrix": [
+            0.3125,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.3125,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.15625,
+            0.15625,
+            0.0,
+            1.0
+          ],
+          "modulate": [
+            0.8999999761581421,
+            0.800000011920929,
+            0.699999988079071,
+            0.6000000238418579
+          ],
+          "add": [
+            0.10000000149011612,
+            0.20000000298023224,
+            0.30000001192092896,
+            0.4000000059604645
+          ],
+          "screenVertices": null,
+          "unresolved": [
+            "unit vertex/UV binding",
+            "GPU blend/depth",
+            "viewport/final pixel projection"
+          ]
+        }
+      ]
+    },
+    {
+      "time": 12,
+      "channel": 0,
+      "linkIndex": 0,
+      "packets": []
+    }
+  ],
+  "gpuStateCalls": 1
+}

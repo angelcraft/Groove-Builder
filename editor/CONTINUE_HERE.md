@@ -1,3 +1,21 @@
+# 2026-12-03 — Native backend packet reference (base 85fe996)
+
+Read docs/NATIVE_FRAME_REFERENCE.md first. New capture-native-spr.py executes
+original ARM64 draw submission/backend math and writes private command traces
+outside Git. 39 Jump unit samples / 183 packets compare to renderer math;
+max absolute coefficient delta ~7.3e-6 under explicit synthetic controls.
+Two six-sample captures are byte-identical. No final screen positions invented.
+
+Protocol accepts all 24 Multi game IDs, but original asset coverage is RING.
+Trace inspector compares local SHA-bound SPR/atlas, matrices, UV and colors.
+GPU-state stub, unit geometry, real camera/viewport and scene parents remain
+open: this is NOT certified final raster or a completed universal player.
+Normal Stage does not draw substitute actors when originals are unavailable.
+
+Audio retiming/pause/seek and async-decode guards preserved as tested checkpoint.
+Custom music runtime contract remains pending in PR9; fixed C SHA unchanged.
+No merge, physical probe, installation, resources or private traces published.
+
 # 2026-12-03 — Stage / e027068 / Custom Remix C
 
 Read docs/STAGE_AND_CUSTOM_REMIX_C.md first. It supersedes the older file-order

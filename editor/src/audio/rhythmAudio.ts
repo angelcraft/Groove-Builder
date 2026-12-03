@@ -503,6 +503,9 @@ export class RhythmAudioEngine {
   private isScheduledPlaying = false;
   private anchorAudioTime = 0;
   private anchorTick = 0;
+  private playbackBpm = 120;
+  private playbackOffsetSec = 0;
+  private musicLoadVersion = 0;
   private nextBeatToSchedule = 0;
   private scheduledKeys = new Set<string>();
   private activeCallbacks: PlaybackSchedulerCallbacks | null = null;
@@ -547,6 +550,7 @@ export class RhythmAudioEngine {
   }
 
   public async loadAudioBuffer(arrayBuffer: ArrayBuffer): Promise<{ duration: number; peaks: Float32Array }> {
+    const version=++this.musicLoadVersion;
     const rawBytes = new Uint8Array(arrayBuffer);
     preflightAudioContainer(rawBytes, {
       maxCompressedBytes: MAX_BGM_COMPRESSED_BYTES,
@@ -568,13 +572,19 @@ export class RhythmAudioEngine {
         `BGM (${decoded.duration.toFixed(1)}s / ${(pcmBytes / (1024 * 1024)).toFixed(1)} MiB PCM) exceeds ${MAX_BGM_DURATION_SEC}s / ${MAX_BGM_PCM_BYTES / (1024 * 1024)} MiB limit.`
       );
     }
+    if(version!==this.musicLoadVersion)throw Error('Audio load superseded');
+    this.stopMusic();
     this.musicBuffer = decoded;
     this.musicDurationSec = decoded.duration;
     this.waveformPeaks = this.computePeaks(decoded, 2400);
+    if(this.isScheduledPlaying)this.startMusic(beatToSec(this.getPlaybackTick()/TPB,this.playbackBpm,this.playbackOffsetSec),ctx.currentTime);
     return { duration: decoded.duration, peaks: this.waveformPeaks };
   }
 
+  public cancelPendingMusicLoad(){++this.musicLoadVersion;}
+
   public clearMusic() {
+    ++this.musicLoadVersion;
     this.stopMusic();
     this.musicBuffer = null;
     this.musicDurationSec = 0;
@@ -762,13 +772,15 @@ export class RhythmAudioEngine {
     this.activeCallbacks = callbacks;
     this.anchorAudioTime = startAtAudioTime;
     this.anchorTick = Math.max(0, startTick);
+    this.playbackBpm = Math.max(20,callbacks.getBpm());
+    this.playbackOffsetSec = callbacks.getMusicOffsetSec();
     this.nextBeatToSchedule = Math.ceil(this.anchorTick / TPB);
     this.scheduledKeys.clear();
 
     const songSec = beatToSec(
       this.anchorTick / TPB,
-      callbacks.getBpm(),
-      callbacks.getMusicOffsetSec()
+      this.playbackBpm,
+      this.playbackOffsetSec
     );
     this.startMusic(songSec, startAtAudioTime);
 
@@ -794,17 +806,39 @@ export class RhythmAudioEngine {
     this.scheduledKeys.clear();
   }
 
-  public getPlaybackTick(bpm: number): number {
+  public pausePlayback():number|undefined {
+    if(!this.isScheduledPlaying)return undefined;
+    const tick=this.getPlaybackTick();
+    this.stopPlayback();
+    this.anchorTick=tick;
+    return tick;
+  }
+
+  public updatePlaybackTiming(bpm:number,offsetSec:number) {
+    if(!Number.isFinite(bpm)||bpm<20||!Number.isFinite(offsetSec))throw Error('Invalid music timing');
+    if(!this.isScheduledPlaying||!this.activeCallbacks)return;
+    if(bpm===this.playbackBpm&&offsetSec===this.playbackOffsetSec)return;
+    const tick=this.getPlaybackTick();
+    this.cancelPendingSfx();
+    this.anchorTick=tick;
+    this.anchorAudioTime=this.ctx!.currentTime;
+    this.playbackBpm=bpm;this.playbackOffsetSec=offsetSec;
+    this.nextBeatToSchedule=Math.ceil(tick/TPB);this.scheduledKeys.clear();
+    this.startMusic(beatToSec(tick/TPB,bpm,offsetSec),this.anchorAudioTime);
+    this.runLookaheadPass();
+  }
+
+  public getPlaybackTick(_bpm?: number): number {
     if (!this.isScheduledPlaying || !this.ctx) return this.anchorTick;
     const elapsedSec = Math.max(0, this.ctx.currentTime - this.anchorAudioTime);
-    return Math.round(this.anchorTick + secToBeat(elapsedSec, bpm, 0) * TPB);
+    return Math.round(this.anchorTick + secToBeat(elapsedSec, this.playbackBpm, 0) * TPB);
   }
 
   private runLookaheadPass() {
     if (!this.isScheduledPlaying || !this.ctx || !this.activeCallbacks) return;
     const cb = this.activeCallbacks;
     const maxTick = cb.getMaxTick();
-    const bpm = cb.getBpm();
+    const bpm = this.playbackBpm;
     const events = [...cb.getEvents()].sort((a, b) => a.tick - b.tick);
 
     const plan = planLookaheadWindow({
