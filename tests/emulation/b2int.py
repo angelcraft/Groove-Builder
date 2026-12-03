@@ -61,7 +61,7 @@ PATH_NOT_FOUND, ALREADY_EXISTS, FS_ERR = 0x202, 0x402, 0x1
 class FakeSD:
     def __init__(s, h, src):
         s.h = h; s.root = tempfile.mkdtemp(prefix="b2sd-"); shutil.copytree(src, s.root, dirs_exist_ok=True)
-        s.fh = {}; s.next = 1; s.ops = []; s.mutations = []
+        s.fh = {}; s.next = 1; s.ops = []; s.mutations = []; s.mkdir_results = []
     def path(s, a):
         p = s.h.cstr(a); assert p.startswith("ht3sd:/"), p
         rel=p[7:]
@@ -74,9 +74,15 @@ class FakeSD:
     def mount(s, h, a): s.rec("mount", h.cstr(a[0]), False); return 0
     def mkdir(s, h, a):
         p, f = s.path(a[0]); s.rec("mkdir", p, True)
-        if os.path.exists(f): return ALREADY_EXISTS
-        if not os.path.isdir(os.path.dirname(f)): return PATH_NOT_FOUND
-        os.mkdir(f); return 0
+        if os.path.exists(f):
+            result = ALREADY_EXISTS if os.path.isdir(f) and not os.path.islink(f) else FS_ERR
+        elif not os.path.isdir(os.path.dirname(f)):
+            result = PATH_NOT_FOUND
+        else:
+            os.mkdir(f)
+            result = 0
+        s.mkdir_results.append((s.h.phase, p, result))
+        return result
     def create(s, h, a):
         p, f = s.path(a[0]); s.rec("create", p, True)
         if os.path.exists(f): return ALREADY_EXISTS
@@ -883,12 +889,13 @@ def phase3c_case(action, checkpoint=None):
     files1 = m.sd.files()
     assert {k:v for k,v in files0.items() if not k.startswith(log_dir + "/")} == {
             k:v for k,v in files1.items() if not k.startswith(log_dir + "/")}
-    assert all(path == "ht3sd:/" + log_dir or path.startswith("ht3sd:/" + log_dir + "/")
-               for _, _, path in m.sd.mutations), m.sd.mutations
+    from c_sd_oracle import validate
+    validate(m.sd.mutations, m.sd.mkdir_results, m.sd.root)
     # The original map return may increment the native save counter, as in A/B.
     before, after = blob0, blob(env)
     assert before[:0x18] == after[:0x18] and before[0x1c:] == after[0x1c:]
     return {"interrupted": interrupted, "events": env.chart, "ids": installed,
+            "mkdir_results": m.sd.mkdir_results, "save_directories_empty": True,
             "native_save_counter_changed": before[0x18:0x1c] != after[0x18:0x1c]}
 
 

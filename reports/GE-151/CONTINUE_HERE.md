@@ -707,3 +707,31 @@ Runner original ni acredita su campo de reloj o frecuencia de actualización.
 Pendiente repetir T10 C con main retail privado para comprobar las nueve
 rutas nativas y cualquier deuda heredada adicional. El motor y el chart
 permanecen en las revisiones previas.
+
+### Oráculo IO de C tras T10 cc408c7
+
+El propietario aportó t10-corrected.json: nueve casos llegan al assert de
+mutaciones después de las comprobaciones cronológicas, final/Quit/Retry y
+teardown. La comparación del blob estaba después del assert que fallaba;
+queda pendiente su ejecución local completa.
+
+FakeSD conserva resultados de cada mkdir, incluidos intentos sin cambio.
+El oráculo permite exactamente groove-diag, groove-diag/log y
+groove-diag/save durante mapInit, y exige rc 0 o 0x402, existencia como
+directorio y ausencia de symlink. Verifica correspondencia de todos los
+intentos con sus resultados. Fuera de mkdir sólo acepta create/write/flush
+en log/ht3.log. Rechaza creación/escritura/rename/delete de saves incluso
+cuando el archivo se haya eliminado antes del inventario final. save y
+custom-saves deben estar vacíos. Se mantienen comparación de archivos y
+blob nativo (con excepción previa del contador nativo de retorno).
+
+Cuatro regresiones host pasan: inicialización/log, operaciones de guardado,
+errores mkdir/fase/ruta/resultado ausente y save no vacío/operación log
+inesperada. Sintaxis b2int pasa. T10 con originales sigue siendo local.
+Picos comunicados por el propietario: main 11840, controlador 10256,
+cues/cortes 208 B, observaciones del harness que excluyen callees modelados.
+
+Coordinación GE-155 en PR8 comentario 7388369549: solicitar allowlist
+específica ID C 4a7bccde… / paquete SHA 9b5e6c7d… / versión 1.0.0, C solo
+en A, verificación de contenido y rechazo de mezcla A/B. Pendiente respuesta
+y contrato revisado antes de cualquier instalación física.
