@@ -2,12 +2,12 @@
 export interface SprPart {
   rect: number[]; transform: number[]; words: number[];
 }
-export interface SprKey { duration: number; parts: SprPart[] }
+export interface SprKey { duration: number; parts: SprPart[]; groupIndex?: number; keyIndex?: number }
 export interface SprChildReference {
   ref0: number; ref1: number; count: number; reserved: number; mode: number;
 }
 export interface SprChannel { next: number; keys: SprKey[]; children?: SprChildReference[] }
-export interface NativeSpr { names: string[]; links: number[][]; channels: SprChannel[] }
+export interface NativeSpr { names: string[]; links: number[][]; channels: SprChannel[]; groups?: SprPart[][] }
 
 export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
   if (buffer.byteLength < 0x110 || buffer.byteLength > 16 * 1024 * 1024) throw Error('Invalid SPR size');
@@ -42,9 +42,9 @@ export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
     return items.slice(start, start+count);
   };
   const groups = table(2, u(12), 8).map(p => span(parts, i(p), i(p+4)));
-  const keys = table(3, u(16), 36).map(p => {
+  const keys = table(3, u(16), 36).map((p,keyIndex) => {
     if (!groups[i(p)] || f(p+4) < 0) throw Error('Invalid SPR keyframe');
-    return {duration: f(p+4), parts: groups[i(p)]};
+    return {duration: f(p+4), parts: groups[i(p)], groupIndex:i(p), keyIndex};
   });
   const children = table(4, u(20), 20).map(p => {
     const reference = {ref0:i(p), ref1:i(p+4), count:i(p+8), reserved:i(p+12), mode:i(p+16)};
@@ -66,7 +66,7 @@ export function parseNativeSpr(buffer: ArrayBuffer): NativeSpr {
   });
   const links = table(5, u(24), 12).map(p => [u(p), u(p+4), u(p+8)]);
   if (links.some(l => l[0] >= names.length || l[1] >= channels.length)) throw Error('Invalid SPR name link');
-  return {names, links, channels};
+  return {names, links, channels, groups};
 }
 
 // PR #10 b69f8a0: these are object references, not geometric sprite parents.
@@ -88,11 +88,15 @@ export function resolveSprChild(reference: SprChildReference): SprChildTarget {
   return {kind:'unresolved', reference};
 }
 
-export function sampleNativeSpr(spr: NativeSpr, name: string, time: number) {
+export function sampleNativeSpr(spr: NativeSpr, name: string, time: number, selectedLink?: number) {
   if (!Number.isFinite(time) || time < 0 || time > 1e7) throw Error('Invalid SPR time');
   const ordinal = spr.names.indexOf(name);
   if (ordinal < 0) throw Error('Animation name missing from SPR');
-  return spr.links.filter(l => l[0] === ordinal).map(link => {
+  if(selectedLink !== undefined && (!Number.isInteger(selectedLink) || !spr.links[selectedLink] || spr.links[selectedLink][0]!==ordinal))
+    throw Error('SPR actor link does not belong to selected clip');
+  return spr.links.map((link,linkIndex)=>({link,linkIndex}))
+    .filter(({link,linkIndex}) => link[0] === ordinal && (selectedLink===undefined || selectedLink===linkIndex))
+    .map(({link,linkIndex}) => {
     let index = link[1], remaining = time;
     const visited = new Map<number, number>();
     for (let hop = 0; hop < 1024; hop++) {
@@ -106,10 +110,10 @@ export function sampleNativeSpr(spr: NativeSpr, name: string, time: number) {
       }
       visited.set(index, remaining);
       for (const key of c.keys) {
-        if (remaining < key.duration) return {channel: index, key};
+        if (remaining < key.duration) return {channel: index, key, linkIndex};
         remaining -= key.duration;
       }
-      if (c.next === -1) return {channel: index, key: c.keys.at(-1)};
+      if (c.next === -1) return {channel: index, key: c.keys.at(-1), linkIndex};
       index = c.next;
     }
     throw Error('SPR channel traversal limit');

@@ -1,0 +1,11 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {customRemixCProject,exportCustomRemixC,remixCueOracle,CUSTOM_REMIX_C_GTF} from '../src/engine/customRemixC.ts';
+const out=path.resolve(process.argv[2]||'custom-remix-c-output');
+await fs.mkdir(out,{recursive:true});
+const result=await exportCustomRemixC();
+await fs.writeFile(path.join(out,'Custom-Remix-C.groove'),new Uint8Array(await result.blob.arrayBuffer()));
+await fs.writeFile(path.join(out,'custom-remix-c.gtf'),CUSTOM_REMIX_C_GTF);
+await fs.writeFile(path.join(out,'oracle.json'),JSON.stringify({status:'PR9 4cee49f reference; physical transition/readiness and GE155 content approval pending',events:remixCueOracle(customRemixCProject().timeline)},null,2)+'\n');
+await fs.writeFile(path.join(out,'SHA256SUMS'),`${result.sha256}  Custom-Remix-C.groove\n`);
+console.log(`Created synthetic draft ${result.sha256}; no installation performed.`);

@@ -3,14 +3,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseNativeSpr, type NativeSpr } from '../engine/nativeSpr.ts';
 import type { Timeline } from '../engine/gtfEngine.ts';
 import { drawSprLayer, sprPoseLayers, sprAnimationBounds, sprFitView, type SprLayer } from '../engine/sprGeometry.ts';
-import { TPB } from '../engine/cues.ts';
+import { sprActorLinks, preferredSprActor, hoopCatalogStatus } from '../engine/hoopCatalog.ts';
+import {originalSprClock,type OriginalSprFrame} from '../stage/originalSprStage.ts';
 
-export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline; currentTick: number}) {
+export function NativeSprPreview({ timeline, currentTick, onStageFrame }: {timeline: Timeline; currentTick: number; onStageFrame?:(frame:OriginalSprFrame|undefined)=>void}) {
   const [spr, setSpr] = useState<NativeSpr>();
   const [atlas, setAtlas] = useState<HTMLImageElement>();
   const [name, setName] = useState('Jump');
+  const [actor, setActor] = useState<number>();
+  const actors = useMemo(()=>spr ? sprActorLinks(spr,name) : [],[spr,name]);
   const [time, setTime] = useState(0);
   const [unitsPerBeat, setUnitsPerBeat] = useState('');
+  const [useInStage,setUseInStage] = useState(true);
   const [error, setError] = useState('');
   const [layers, setLayers] = useState<SprLayer[]>([]);
   const [solo, setSolo] = useState('');
@@ -18,12 +22,14 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
   const [alpha, setAlpha] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   const animationGeometry = useMemo(() => {
-    try { return {bounds:spr ? sprAnimationBounds(spr,name) : undefined,error:''}; }
+    try { return {bounds:spr ? sprAnimationBounds(spr,name,actor) : undefined,error:''}; }
     catch(e) { return {bounds:undefined,error:String(e)}; }
-  }, [spr,name]);
-  const cue = timeline.events.filter(e => e.op === 'call' && e.game === 'RING' && e.fn === 0x217960 && e.tick <= currentTick).at(-1);
-  const synchronized = unitsPerBeat !== '' && Number(unitsPerBeat) > 0 && cue;
-  const sampleTime = synchronized ? (currentTick - cue.tick) / TPB * Number(unitsPerBeat) : time;
+  }, [spr,name,actor]);
+  const stageFrame=useMemo<OriginalSprFrame|undefined>(()=>spr&&atlas&&useInStage ?
+    {spr,atlas,name,actor,manualTime:time,unitsPerBeat:unitsPerBeat!==''?Number(unitsPerBeat):undefined}:undefined,
+    [spr,atlas,useInStage,name,actor,time,unitsPerBeat]);
+  useEffect(()=>{onStageFrame?.(stageFrame);},[stageFrame,onStageFrame]);
+  const sampleTime = originalSprClock(timeline,currentTick,{manualTime:time,unitsPerBeat:unitsPerBeat!==''?Number(unitsPerBeat):undefined});
 
   const [resourceStatus, setResourceStatus] = useState('');
   const importVersion = useRef(0);
@@ -60,6 +66,7 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       setAlpha(`${image.width} x ${image.height}; alpha: ${clear} transparent, ${partial} partial pixels`);
       setSpr(parsed); setAtlas(image); setSolo('');
       setName(parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]);
+      setActor(preferredSprActor(parsed,parsed.names.includes('Jump') ? 'Jump' : parsed.names[0]));
       setTime(0);
       setResourceStatus('Local SPR and atlas saved on this device. They reload when the editor opens.');
     } catch (e) {
@@ -83,11 +90,11 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
     if (!spr || !atlas) return;
     try {
       if(animationGeometry.error) throw Error(animationGeometry.error);
-      const pose = sprPoseLayers(spr,name,sampleTime);
+      const pose = sprPoseLayers(spr,name,sampleTime,actor);
       setLayers(pose);
       const view = sprFitView(animationGeometry.bounds,640,360);
       for (const layer of pose) {
-        if(solo && solo !== `${layer.channel}:${layer.drawIndex}`) continue;
+        if(solo && solo !== `${layer.linkIndex}:${layer.channel}:${layer.drawIndex}`) continue;
         drawSprLayer(ctx,atlas,layer,view);
         if(outlines) {
           ctx.beginPath();
@@ -100,11 +107,11 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       }
       setError('');
     } catch (e) { ctx.clearRect(0,0,640,360); setError(String(e)); }
-  }, [spr,atlas,name,sampleTime,solo,outlines,animationGeometry]);
+  }, [spr,atlas,name,sampleTime,solo,outlines,animationGeometry,actor]);
 
   return <details className="p-3 text-xs text-slate-300 bg-slate-950">
     <summary>Original SPR pose inspector</summary>
-    <p className="my-2">Original quads and atlas UV; identity parents. Camera fits the whole animation without moving nodes. Live parent transforms and final UV winding remain unverified.
+    <p className="my-2">Original quads and atlas UV; identity parents. Each link is selectable separately; its live actor binding is unresolved. Camera fits the whole animation without moving nodes. Live parent transforms and final UV winding remain unverified.
       Timing uses original SPR units. Set units per beat only from a verified scene clock.</p>
     <input type="file" accept=".spr,.png" multiple onChange={e => {void load(e.target.files ? Array.from(e.target.files) : null); e.target.value='';}} />
     {resourceStatus && <p role="status" className="my-2">{resourceStatus}</p>}
@@ -115,10 +122,14 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       }).catch(e => setError(String(e)));
     }}>Forget local SPR resources</button>}
     {spr && <div className="flex flex-wrap gap-2 my-2">
-      <select className="bg-slate-800" value={name} onChange={e=>{setName(e.target.value);setSolo('');}}>
+      <select className="bg-slate-800" value={name} aria-label="SPR clip" onChange={e=>{setName(e.target.value);setActor(preferredSprActor(spr,e.target.value));setSolo('');setTime(0);}}>
         {spr.names.map((n,i)=><option key={i}>{n}</option>)}
       </select>
-      <button type="button" onClick={()=>setTime(t=>Math.max(0,t-1))}>âˆ’1 unit</button>
+      <label>Actor link <select aria-label="SPR actor" className="bg-slate-800" value={actor ?? ''} onChange={e=>{setActor(e.target.value==='' ? undefined : Number(e.target.value));setSolo('');}}>
+        <option value="">All links (unresolved scene placement)</option>
+        {actors.map(a=><option key={a.linkIndex} value={a.linkIndex}>Link {a.linkIndex} / {a.chain.join(' > ')} {a.visible ? '' : '(property only)'}</option>)}
+      </select></label>
+      <button type="button" onClick={()=>setTime(t=>Math.max(0,t-1))}>-1 unit</button>
       <input aria-label="SPR time" className="bg-slate-800 w-20" type="number" min="0" max="10000000"
         value={time} onChange={e=>setTime(Number(e.target.value))} />
       <button type="button" onClick={()=>setTime(t=>Math.min(1e7,t+1))}>+1 unit</button>
@@ -127,15 +138,17 @@ export function NativeSprPreview({ timeline, currentTick }: {timeline: Timeline;
       <span>{sampleTime.toFixed(2)} SPR units</span>
     </div>}
     {spr && <div className="my-2">
+      <label><input type="checkbox" checked={useInStage} onChange={e=>setUseInStage(e.target.checked)} /> Use originals in Stage (diagnostic projection)</label>
+      <p>{hoopCatalogStatus(spr)}</p>
       <p>{alpha}</p>
       <label><input type="checkbox" checked={outlines} onChange={e=>setOutlines(e.target.checked)} /> Quad outlines</label>
       <label className="ml-3">Layer <select aria-label="SPR layer" className="bg-slate-800" value={solo} onChange={e=>setSolo(e.target.value)}>
-        <option value="">All layers (file order)</option>
-        {layers.map(l=><option key={`${l.channel}:${l.drawIndex}`} value={`${l.channel}:${l.drawIndex}`}>Channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}</option>)}
+        <option value="">All layers (native submit order)</option>
+        {layers.map(l=><option key={`${l.linkIndex}:${l.channel}:${l.drawIndex}`} value={`${l.linkIndex}:${l.channel}:${l.drawIndex}`}>Link {l.linkIndex}, channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}</option>)}
       </select></label>
       <details><summary>Layer coordinates and UV</summary>
-        <ol>{layers.map(l=><li key={`${l.channel}:${l.drawIndex}`}>
-          Channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}: UV [{l.part.rect.join(', ')}];
+        <ol>{layers.map(l=><li key={`${l.linkIndex}:${l.channel}:${l.drawIndex}`}>
+          Link {l.linkIndex}, channel {l.channel}, layer {l.drawIndex}, rect {l.rectIndex}: UV [{l.part.rect.join(', ')}];
           vertices {l.vertices.map(v=>`(${v[0].toFixed(2)}, ${v[1].toFixed(2)})`).join(' ')}
         </li>)}</ol>
       </details>

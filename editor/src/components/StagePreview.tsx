@@ -14,6 +14,7 @@ import {
 } from '../engine/localAssetVault.ts';
 import { evaluatePlayalongHit, type PlayalongHitResult } from '../engine/patternStore.ts';
 import { renderStageFrame } from '../stage/stageRenderer.ts';
+import type {OriginalSprFrame} from '../stage/originalSprStage.ts';
 
 interface StagePreviewProps {
   timeline: Timeline;
@@ -48,6 +49,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
   compact = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [originalSpr,setOriginalSpr]=useState<OriginalSprFrame>();
   const [previewPrologue, setPreviewPrologue] = useState(false);
   const [playalongMode, setPlayalongMode] = useState(false);
   const [lastHit, setLastHit] = useState<PlayalongHitResult | null>(null);
@@ -160,6 +162,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
       vaultBindings,
       vaultAssetsById,
       vaultImageCache: vaultImageManagerRef.current?.getReadonlyImageMap(),
+      originalSpr,
     });
   }, [
     timeline,
@@ -173,6 +176,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
     vaultBindings,
     vaultAssetsById,
     vaultImgVersion,
+    originalSpr,
   ]);
 
   const handlePlayalongInput = () => {
@@ -207,8 +211,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
   const activeMeta = GAME_META[state.game];
 
   return (
-    <div className="flex flex-col bg-[#12161F] border-b border-white/10">
-      <NativeSprPreview timeline={timeline} currentTick={currentTick} />
+    <div className="flex flex-col bg-[#12161F] border-b border-white/10"><NativeSprPreview timeline={timeline} currentTick={currentTick} onStageFrame={setOriginalSpr} />
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10">
         <div className="flex items-center gap-2 text-xs text-slate-300 min-w-0">
           <span
@@ -265,6 +268,7 @@ export const StagePreview: React.FC<StagePreviewProps> = ({
       <div className={`relative w-full bg-[#090C11] flex items-center justify-center ${compact ? 'aspect-video' : 'aspect-video max-h-[480px]'}`}>
         <canvas
           ref={canvasRef}
+          aria-label="Remix Stage"
           width={640}
           height={360}
           className="w-full h-full object-contain"

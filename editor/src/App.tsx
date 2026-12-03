@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {CUSTOM_REMIX_C_EDITOR_GTF,CUSTOM_REMIX_C_ID,exportCustomRemixC} from './engine/customRemixC.ts';
 import { Sliders, Layers, MonitorPlay, Package, FileCode2, FolderOpen, X, AlertTriangle, BookmarkPlus, HardDrive } from 'lucide-react';
 import { RhythmAudioEngine } from './audio/rhythmAudio.ts';
 import { BottomPickerDock } from './components/BottomPickerDock.tsx';
@@ -1147,13 +1148,22 @@ export function App() {
         onExportGtl={handleExportGtl}
         onExportGrooveEditor={handleExportGrooveEditor}
         onExportGrooveRuntime={handleExportGrooveRuntime}
+        onExportNativeC={()=>{void exportCustomRemixC().then(result=>{
+          triggerDownload('Custom-Remix-C.reference.groove',result.blob,'application/zip');
+          showToast('Downloaded fixed native C reference (9b5e6c7d). Timeline edits are not included. No installation.');
+        }).catch(e=>showToast(String(e),'error'));}}
         hasSourceZip={hasSourceZip}
         onDownloadSourceZip={handleDownloadSourceZip}
         onLoadTemplate={(key) => {
-          const src = key === 'ejemplo' ? EXAMPLE_GTF : SHOWCASE_24_GTF;
+          const src = key === 'custom-c' ? CUSTOM_REMIX_C_EDITOR_GTF : key === 'ejemplo' ? EXAMPLE_GTF : SHOWCASE_24_GTF;
+          if(key==='custom-c'){
+            stopPlayback();handleClearMusic();setMusicOffsetSec(0);setBpm(120);
+            setSprites({});setPrologueImage(null);setRuntimeFormat('gtf');
+            setPackageId(CUSTOM_REMIX_C_ID);setPackageVersion('0.1.0');
+          }
           commitTimeline(() => compileGtf(src, `${key}.gtf`));
           setCurrentTick(0);
-          showToast(key === 'ejemplo' ? 'Loaded official ejemplo.gtf' : 'Loaded 24-Minigame Showcase');
+          showToast(key==='custom-c' ? 'Custom Remix C draft: 12 cues, 2 switches. Native ID/slot and timing pending.' : key === 'ejemplo' ? 'Loaded official ejemplo.gtf' : 'Loaded 24-Minigame Showcase');
         }}
       />
 

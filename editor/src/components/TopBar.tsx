@@ -12,9 +12,10 @@ interface TopBarProps {
   onExportGtl: () => void;
   onExportGrooveEditor: () => void;
   onExportGrooveRuntime: () => void;
+  onExportNativeC?:()=>void;
   hasSourceZip: boolean;
   onDownloadSourceZip: () => void;
-  onLoadTemplate: (key: 'ejemplo' | 'showcase') => void;
+  onLoadTemplate: (key: 'ejemplo' | 'showcase' | 'custom-c') => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -25,6 +26,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onExportGtl,
   onExportGrooveEditor,
   onExportGrooveRuntime,
+  onExportNativeC,
   hasSourceZip,
   onDownloadSourceZip,
   onLoadTemplate,
@@ -198,7 +200,16 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <span>Load 24-Game Showcase</span>
               </button>
-              {hasSourceZip && (
+                <button type="button" onClick={()=>{setExportOpen(false);onLoadTemplate('custom-c');}}
+                  className="flex w-full items-center justify-between px-4 py-2 text-left text-xs text-slate-300 hover:bg-white/5">
+                  Load Custom Remix C (synthetic draft)
+                </button>
+                {onExportNativeC && <button type="button" onClick={()=>{setExportOpen(false);onExportNativeC();}}
+                  className="flex w-full items-center justify-between px-4 py-2 text-left text-xs text-slate-300 hover:bg-white/5"
+                  title="Fixed PR9 reference package; does not include your timeline edits">
+                  Download native C reference (fixed)
+                </button>}
+                {hasSourceZip && (
                 <>
                   <div className="my-1 border-t border-white/10" />
                   <button

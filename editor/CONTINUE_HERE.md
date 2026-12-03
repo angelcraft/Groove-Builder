@@ -1,3 +1,24 @@
+# 2026-12-03 — Stage / e027068 / Custom Remix C
+
+Read docs/STAGE_AND_CUSTOM_REMIX_C.md first. It supersedes the older file-order
+and uniform matrix-chain conclusions below. Stage now draws private original
+RING quads; submit order is last-to-first (46,37,38,47). Face occlusion fixed;
+feet still detached under diagnostic projection: do not claim complete fidelity.
+No guessed parent transforms or FPS. Preserve all 82 links individually.
+
+Mixed slots verified by native bounded harness. PR10 e027068: 20/20. Catalog
+0625f8f integrated. GE155 pin is now 27fa78a, generic corpus/export checks pass.
+Custom Remix C follows PR9 4cee49f exactly (12 cues/2 cuts); fixed reference
+SHA 9b5e6c7dcae95841a6159a48588870fedbbc2a4d908f7f38711079f0f9d765de.
+Editable template uses a different ID. Fixed download ignores timeline edits.
+CLI: node --import tsx scripts/export-custom-remix-c.mjs <output-directory>.
+No installation, merge, or probe changes. Native C physical readiness and
+GE155 diagnostic ID/content approval remain the responsibility of PR9/GE154.
+
+Remaining: original backend vertex/UV/projection, texture+198 and live actor
+parents, then proven hoops/bubbles/background scene composition. Resource
+files and private captures stay outside Git and runtime remix packages.
+
 # 864e7ba composition diagnostics — 2026-11-30
 
 See docs/SPR_COMPOSITION_864.md. Shared original quad/UV rendering, stable whole-animation camera, per-layer isolation and alpha diagnostics integrated. All 59 public numeric layer vectors across 12 poses match. Native harness 15/15 with existing correct retail image. Local original atlas and body crop alpha intact; six sampled poses do not clip the previous canvas. Complete Jump remains visually incorrect (feet separated; rect 38 occluded by body in current projection). Requested vfunc 0xA8 vertex/UV, depth/blending, live parents and camera trace from Grokki in PR #10 comment 7285906169. Do not patch with dummy translation, Y flip or reversed order. Original resources and screenshots stay outside Git. Windows UI remix create/play/save/reopen/export passed; retain diagnostic inspector while native draw trace is pending.

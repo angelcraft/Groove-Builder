@@ -31,19 +31,25 @@ export function sprMultiply(a: SprMatrix, b: SprMatrix): SprMatrix {
 
 export interface SprWorldChain {
   managerRoot: SprMatrix;
-  object128: SprMatrix;
-  object130: SprMatrix;
+  object128: SprMatrix | null;
+  object130: SprMatrix | null;
   localObject: SprMatrix;
-  object138: SprMatrix;
+  object138: SprMatrix | null;
   object88: SprMatrix;
 }
 
 export function sprWorldMatrix(chain: SprWorldChain): SprMatrix {
-  // 0x4F6EE0 order. Values must come from the runtime object trace.
-  const outerToInner = [chain.managerRoot, chain.object128, chain.object130,
-    chain.localObject, chain.object138, chain.object88];
-  let world: SprMatrix = SPR_IDENTITY;
-  for (const local of outerToInner) world = sprMultiply(local, world);
+  // Original block 0x4F7068..0x4F70F8. The three slots are NOT uniform:
+  // +128 pre-multiplies; +130/local/+138 post-multiply; +88 pre-multiplies.
+  // Verified with all eight NULL/non-NULL combinations and nonidentity nodes.
+  // Values themselves must still come from a live actor trace.
+  validate(chain.managerRoot);
+  let world: SprMatrix = chain.managerRoot;
+  if(chain.object128) world = sprMultiply(world,chain.object128);
+  if(chain.object130) world = sprMultiply(chain.object130,world);
+  world = sprMultiply(chain.localObject,world);
+  if(chain.object138) world = sprMultiply(chain.object138,world);
+  world = sprMultiply(world,chain.object88);
   return world;
 }
 

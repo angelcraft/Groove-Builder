@@ -26,12 +26,15 @@ const graph:NativeSpr={names:['Jump'],links:[[0,0,0],[0,0,0]],channels:[
   {next:1,keys:[{duration:18,parts:[part([0,0,10,10],[1,1,0,900,-400],3)]}]},
 ]};
 
-test('file order, duplicate links, dummy exclusion and unflipped UV are preserved',()=>{
-  const pose=sprPoseLayers(graph,'Jump',0);
-  assert.deepEqual(pose.map(l=>l.rectIndex),[1,2]);
-  assert.deepEqual(pose[0].uv,[[10,20],[30,20],[30,60],[10,60]]);
-  assert.ok(Math.abs(pose[0].vertices[0][0]+30)<1e-9);
-  assert.ok(Math.abs(pose[0].vertices[0][1]-180)<1e-9);
+test('file order, distinct actor links, dummy exclusion and unflipped UV are preserved',()=>{
+  assert.equal(sprPoseLayers(graph,'Jump',0).length,4);
+  assert.deepEqual(sprPoseLayers(graph,'Jump',0).map(l=>l.linkIndex),[0,0,1,1]);
+  const pose=sprPoseLayers(graph,'Jump',0,0);
+  assert.deepEqual(pose.map(l=>l.rectIndex),[2,1]);
+  assert.deepEqual(pose[1].uv,[[10,20],[30,20],[30,60],[10,60]]);
+  assert.ok(Math.abs(pose[1].vertices[0][0]+30)<1e-9);
+  assert.ok(Math.abs(pose[1].vertices[0][1]-180)<1e-9);
+  assert.throws(()=>sprPoseLayers(graph,'Jump',0,2),/actor link/);
 });
 
 test('whole chain camera keeps rotated parts and loop inside canvas without changing vertices',()=>{
@@ -48,7 +51,7 @@ test('whole chain camera keeps rotated parts and loop inside canvas without chan
 test('renderer maps cropped source onto original affine vertices without clearing alpha',()=>{
   const calls:any[]=[];
   const ctx={save(){},restore(){},setTransform(...v:number[]){calls.push(v)},drawImage(...v:any[]){calls.push(v)}};
-  const atlas={width:100,height:100}, layer=sprPoseLayers(graph,'Jump',0)[0];
+  const atlas={width:100,height:100}, layer=sprPoseLayers(graph,'Jump',0)[1];
   drawSprLayer(ctx as any,atlas as any,layer,{scale:1,x:0,y:0});
   const m=calls[0]; assert.ok(Math.abs(m[0])<1e-9); assert.equal(m[1],1);
   assert.equal(m[2],-1);assert.ok(Math.abs(m[3])<1e-9);

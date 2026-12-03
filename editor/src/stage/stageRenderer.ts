@@ -7,6 +7,7 @@ import {
 } from '../engine/localAssetVault.ts';
 import { type PlayalongHitResult } from '../engine/patternStore.ts';
 import { renderMinigameScene } from './sceneEngine.ts';
+import {renderOriginalSprStage,type OriginalSprFrame} from './originalSprStage.ts';
 
 export interface StageRenderOptions {
   timeline: Timeline;
@@ -21,6 +22,7 @@ export interface StageRenderOptions {
   vaultBindings?: Partial<Record<GameId, GameAssetBinding>>;
   vaultAssetsById?: Map<string, LocalAssetRecord>;
   vaultImageCache?: Map<string, HTMLImageElement>;
+  originalSpr?:OriginalSprFrame;
 }
 
 function drawRoundedRect(
@@ -75,8 +77,14 @@ function drawGameSceneLayer(
   vaultAssetsById: Map<string, LocalAssetRecord> | undefined,
   vaultImageCache: Map<string, HTMLImageElement> | undefined,
   lastPlayalongHit?: PlayalongHitResult | null,
-  playalongMode?: boolean
+  playalongMode?: boolean,
+  originalSpr?:OriginalSprFrame
 ) {
+  if(game==='RING'&&originalSpr){
+    try {renderOriginalSprStage(ctx,w,h,timeline,currentTick,originalSpr);}
+    catch(e){ctx.fillStyle='#334155';ctx.fillRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillText(String(e),12,h/2);}
+    return;
+  }
   renderMinigameScene(ctx, w, h, {
     timeline,
     game,
@@ -507,6 +515,7 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
     vaultBindings,
     vaultAssetsById,
     vaultImageCache,
+    originalSpr,
   } = opts;
   ctx.clearRect(0, 0, w, h);
 
@@ -584,7 +593,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultAssetsById,
       vaultImageCache,
       lastPlayalongHit,
-      playalongMode
+      playalongMode,
+      originalSpr
     );
 
     ctx.save();
@@ -609,7 +619,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultAssetsById,
       vaultImageCache,
       lastPlayalongHit,
-      playalongMode
+      playalongMode,
+      originalSpr
     );
     ctx.restore();
 
@@ -633,7 +644,8 @@ export function renderStageFrame(ctx: CanvasRenderingContext2D, w: number, h: nu
       vaultAssetsById,
       vaultImageCache,
       lastPlayalongHit,
-      playalongMode
+      playalongMode,
+      originalSpr
     );
   }
 
