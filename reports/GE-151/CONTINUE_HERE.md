@@ -646,3 +646,31 @@ los nueve casos ni comprobar las dependencias contra sus bytes. Ejecutar el
 mismo comando T10 local con el checkout actualizado, ELF y manifiesto existentes.
 No se recompiló el motor. Pendiente resultado privado y revisión del desfase
 por frame en la creación de hijos si aún falla el oráculo.
+
+### Instrumentación del adelanto de cortes comunicado en C
+
+Con retail y firmas 93/93, el propietario observa 2,5,8,16,11,18,21,24,32,27,34.
+Se añade chart_clock_traces al resultado de cada caso C, incluidos los que
+fallan. Captura pasiva en constructor 0x514A90 (padre en x5), append 0x5153A0,
+STEP 0x514E00, wait 0x514D70, push/pop/restore, inicio de cada worker y cues/cut.
+Registra entrada y retorno nativos con clave hilo OS/SP/LR. Cada fila contiene
+frame global de Env.tick, trabajador que se está avanzando, intento, reloj
+absoluto +0x278, deuda +0x10, origen y tick relativo. frame es ordinal de
+barrido; no se le asigna duración ficticia. El reloj común del Runner sigue
+sin offset acreditado.
+
+spawnR21 crea trabajadores secuencialmente con el mismo parent y añade cada
+uno al Runner. mSwitchThread y mCueThread capturan su propio +0x278 al entrar.
+Env.tick toma una instantánea del listado por barrido; los hijos añadidos
+durante ese barrido esperan al siguiente. El orden de listado y las esperas
+nativas pueden distinguir el inicio lógico del inicio de ejecución. La nueva
+traza permite comprobar si los orígenes/deudas difieren al crear o arrancar,
+o si STEP/Wait adelantan de forma distinta al trabajador switch. No se altera
+ese comportamiento ni se ordenan eventos para conseguir PASS.
+
+Pruebas sintéticas: entrada/retorno de wait, reloj relativo vs absoluto,
+frame constante durante la llamada y overflow explícito de 16000 filas.
+Pendiente repetir los nueve T10 localmente con el main privado. Sin sus
+trazas no está determinada la atribución harness/motor. No recompilar.
+El JSON es evidencia privada y puede contener direcciones de la emulación.
+Compartir sólo un resumen saneado.

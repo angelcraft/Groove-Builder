@@ -235,6 +235,7 @@ def sd_tree(kind, v0=True):
         open(os.path.join(d, f"{ROOT}/stages/multi/FORCE"), "wb").write(b"")
     return d
 STACK_SAMPLES = []
+CHART_TRACES = []
 # GE-152 t177u: cue functions the charts call (engine/src/cuefns.hpp); hits counted while ticking (end-to-end A/B play).
 CUE_OFFS = sorted({int(o, 16) for o in re.findall(r"\{\d+, (0x[0-9A-Fa-f]+), 0x", (Path(__file__).resolve().parents[2] / "engine/src/cuefns.hpp").read_text())})
 CUE_EXPECT = {"A": {0x217960: 2}, "B": {0x1B8DB0: 2}}   # GE-155 diag packages: A = 2x RING.hoop, B = 2x KAERU.frog3
@@ -292,6 +293,8 @@ class Env:
         h.pre[0x138F80] = lambda hh, a: (hh.exits.append((hh.phase, "enablePause")), None)[1]
         h.pre[0x138D40] = lambda hh, a: (hh.exits.append((hh.phase, "toResults")), None)[1]
     def build(s):
+        trace = getattr(s, "clock_trace", None)
+        if trace is not None: trace.attempt += 1
         h, S = s.h, s.S; h.phase = "ctor"; f0 = h.ri(s.flags)
         b = E.build(h, S, "HT2" if s.kind == "HT2" else "R21", 0)  # Seq + Stage through the MODULE ctor hook
         h.wi(b["seq"] + 8, 0xE); h.wi(b["seq"] + 0x18, -1)
@@ -300,8 +303,13 @@ class Env:
     def tick(s, b, n):
         h, S = s.h, s.S; h.phase = "tick"
         for _ in range(n):
+            trace = getattr(s, "clock_trace", None)
+            if trace is not None: trace.frame += 1
             for th in E.all_threads(h, b["runner"]):
-                if tstate(h, th) in (0, 1): S.call(X.STEP, th)
+                if tstate(h, th) in (0, 1):
+                    if trace is not None: trace.step = th
+                    S.call(X.STEP, th)
+            if trace is not None: trace.step = None
     def run_to_finish(s, b, run_sym, maxk=80):
         for k in range(maxk):
             s.tick(b, 1)
@@ -339,6 +347,7 @@ def case(tag, fn):
         try: r = fn()
         except Exception as e: r = {"error": repr(e)[:300], "tb": traceback.format_exc()[-1500:]}
         if STACK_SAMPLES: r["scheduled_sp_depth_bytes_sdk_modelled"] = STACK_SAMPLES
+        if CHART_TRACES: r["chart_clock_traces"] = [t.output() for t in CHART_TRACES]
         os.write(wr, json.dumps(r, default=str).encode()); os._exit(0)
     os.close(wr); data = b""
     while True:
@@ -814,6 +823,9 @@ def phase3c_case(action, checkpoint=None):
     map_init(env, mp)
     assert len(confirm(env, mp, "A")) == 1
     h.call(MAP_DTOR, mp)
+    from chart_clock_trace import ChartClockTrace
+    env.clock_trace = ChartClockTrace(env, UC_HOOK_CODE, G)
+    CHART_TRACES.append(env.clock_trace)
     origins = observe_chart(env, UC_HOOK_CODE, UC_ARM64_REG_X1)
     stage = env.build()
     assert m.b2()["active"] and m.u8("8gMultiV0E")
