@@ -604,3 +604,11 @@ integrar. No usar el perfil con pintado/volcado de d01ec0c.
   Install y Restore; GE-155 lo gestiona). Mock 36/36; ciclo integrado con GE-155 27fa78a 9/9
   (`tools/test_phase3_cycle.py`). Reachability reforzada (SP hasta call sites). Kit privado de fase 3 preparado fuera
   del repo. Sin instalación: la ejecución física espera autorización expresa del propietario y la revisión de GE-154.
+
+Fase 3C desde 6dc1bdd: PHASE3C_ES.md registra A/B/A físico y recuperación
+reportados. Custom Remix C 1.0.0, ID nuevo, GE-155 27fa78a en SD simulada.
+El NSO A/B exacto se reutiliza sin cambios. check_remix_c_arm64.py verifica en
+el ELF instalado 12 cues y dos cortes con callees modelados, stop y reentrada
+del trabajador. Pila de 112 B por trabajador en la muestra, sin Runner/SDK
+transitivo. Pendientes T10 privado, comprobación Windows y revisión del
+contrato de instalación de C antes de un ensayo físico.
