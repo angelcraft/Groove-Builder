@@ -17,7 +17,7 @@ Efecto `gtl: anim JUEGO Remix8` usa el layout de la columna "layout".
 | HUNGRY | 0x1AF800 | calibrada + conversor (Feeding the Beast) | [0, 0, 0] (44), [1, 0, 0] (26) | 0x3CB0 |
 | CARS | 0x1601D0 | calibrado v0.4: stopNGoNStop accel (a=1, -0,5) / accelRemix7 (a=0, -2,5) | [1, 0, 0] (12), [0, 0, 0] (4) | 0x3CB0 |
 | CARS | 0x1608F0 | calibrado v0.4: stopNGoNStop brake (-2) | [0, -1, 0] (7), [0, -1, 1] (1) | 0x3CB0 |
-| KAERU | 0x1B8DB0 | calibrado v0.3: ribbitRocket frog3/4/5 (a = numero) | [4, 0, 0] (7), [4, 1, 0] (4), [3, 0, 0] (2), [2, 0, 0] (1) | 0x4778 |
+| KAERU | 0x1B8DB0 | t191u: ribbitRocket frogN -> a = N-1 (saltos; dominio nativo 2..4, a=5 bloqueado: locator ground-1) | [4, 0, 0] (7), [4, 1, 0] (4), [3, 0, 0] (2), [2, 0, 0] (1) | 0x4778 |
 | KAERU | 0x1B8F70 | disponible (sin conversor: renacuajo con otro espaciado) | [3, 0, 0] (2), [3, 3, 0] (2) | 0x4778 |
 | CRAB | 0x17BFC0 | calibrada + conversor (Crab Snacks, macaron) | [-1, -1, -1] (29) | 0x3B58 |
 | CRAB | 0x17D0D0 | calibrada + conversor (Crab Snacks, habas) | [-1, -1, -1] (3) | 0x3B58 |
@@ -46,7 +46,7 @@ Efecto `gtl: anim JUEGO Remix8` usa el layout de la columna "layout".
 | SOCCER | 0x246B80 | calibrado v0.3: soccerDreams pink | [0, 0, 0] (8), [0, 1920, 0] (3) | 0x3E00 |
 | SOCCER | 0x246FF0 | calibrado v0.3: soccerDreams yellow / yellowThunder (aprox) | [0, 0, 0] (2), [0, 1920, 0] (1) | 0x3E00 |
 | HURDLE | 0x1B1FC0 | calibrado v0.4: hopNSlide hop (a=0, -6); slide (a=1, -6,5) aprox | [1, 0, 0] (25), [0, 0, 0] (10) | 0x3CB0 |
-| HURDLE | 0x1B24D0 | disponible (sin efecto medido en el emulador; sin conversor) | [2, 2, 0] (4), [2, 0, 0] (1), [5, 0, 0] (1) | 0x3CB0 |
+| HURDLE | 0x1B24D0 | t191u: init de escenario (pre-coloca FLOWER, 0x1B21D0); el conversor lo emite al entrar en HURDLE | [2, 2, 0] (4), [2, 0, 0] (1), [5, 0, 0] (1) | 0x3CB0 |
 | TALK | 0x255100 | aprox v0.4: alienAlphabet cha/chaGrown (-0,5) | [1, 0, 0] (8), [4, 0, 0] (2) | 0x3CB0 |
 | COOKING | 0x178880 | calibrado v0.4: sliceNDiceKitchen tomatoN (b=1) / pepperN (b=3), -1,5 (a=N-1 aprox) | [0, 1, 0] (5), [3, 1, -1] (5), [3, 1, 0] (4), [0, 1, -1] (4) | 0x3CB0 |
 | COOKING | 0x178DC0 | NUEVO v0.3.3, calibrado: sliceNDiceKitchen broccoli [3,2,-1,-1], -2 (d=-1 como el juego) | [3, 2, -1] (11) | 0x3CB0 |

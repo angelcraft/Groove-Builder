@@ -452,16 +452,16 @@
         1,
         0,
         0
-      ],
-      [
-        5,
-        0,
-        0,
-        0
       ]
     ],
     "KAERU:0x1B8F70": [
       [
+        2,
+        0,
+        0,
+        0
+      ],
+      [
         3,
         0,
         0,
@@ -470,6 +470,12 @@
       [
         3,
         3,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
         0,
         0
       ]
@@ -939,6 +945,26 @@
         0
       ],
       "reason": "Reference-like raw value; native ABI/ASLR interpretation not established"
+    },
+    {
+      "cue": "KAERU:0x1B8DB0",
+      "args": [
+        5,
+        0,
+        0,
+        0
+      ],
+      "reason": "Outside native domain (19 remixes use a=2..4). 0x1B8DB0 stores delay (4-a)*480 (negative) and the frog thread 0x1B8A30 formats locator ground<4-a> = ground-1; 0x1B7570/0x4FC5D0 attach fails and the frog is drawn unattached (mid-screen). RHRE frog5 = a=4."
+    },
+    {
+      "cue": "KAERU:0x1B8F70",
+      "args": [
+        5,
+        0,
+        0,
+        0
+      ],
+      "reason": "Same thread body as 0x1B8DB0: delay (4-a)*480+240 negative and locator ground-1. RHRE tadpole5 = a=4."
     }
   ]
 }

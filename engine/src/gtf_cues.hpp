@@ -18,7 +18,7 @@ struct Cue {
 
 struct GameAlias { const char* name; uint8_t game; };
 
-constexpr int kCueCount = 139;
+constexpr int kCueCount = 142;
 static const Cue kCues[kCueCount] = {
     {"apple", 0, 0x209B80, 3, {1, 0, 0, 0}, nullptr, 0},
     {"fruitflexapple", 0, 0x209B80, 3, {1, 0, 0, 0}, nullptr, 0},
@@ -54,11 +54,13 @@ static const Cue kCues[kCueCount] = {
     {"accel", 4, 0x1601D0, 4, {1, 0, 0, 0}, nullptr, 0},
     {"accelremix7", 4, 0x1601D0, 4, {0, 0, 0, 0}, nullptr, 0},
     {"brake", 4, 0x1608F0, 4, {0, -1, 0, 0}, nullptr, 0},
-    {"frog3", 5, 0x1B8DB0, 3, {3, 0, 0, 0}, nullptr, 0},
-    {"frog4", 5, 0x1B8DB0, 3, {4, 0, 0, 0}, nullptr, 0},
-    {"frog5", 5, 0x1B8DB0, 3, {5, 0, 0, 0}, nullptr, 0},
-    {"frog2", 5, 0x1B8DB0, 3, {2, 0, 0, 0}, nullptr, 0},
+    {"frog3", 5, 0x1B8DB0, 3, {2, 0, 0, 0}, nullptr, 0},
+    {"frog4", 5, 0x1B8DB0, 3, {3, 0, 0, 0}, nullptr, 0},
+    {"frog5", 5, 0x1B8DB0, 3, {4, 0, 0, 0}, nullptr, 0},
+    {"tadpole3", 5, 0x1B8F70, 3, {2, 0, 0, 0}, nullptr, 0},
+    {"tadpole4", 5, 0x1B8F70, 3, {3, 0, 0, 0}, nullptr, 0},
     {"tadpole", 5, 0x1B8F70, 3, {3, 0, 0, 0}, nullptr, 0},
+    {"tadpole5", 5, 0x1B8F70, 3, {4, 0, 0, 0}, nullptr, 0},
     {"macaron", 6, 0x17BFC0, 3, {-1, -1, -1, 0}, nullptr, 0},
     {"macaronhitplayer", 6, 0x17BFC0, 3, {-1, -1, -1, 0}, nullptr, 0},
     {"macaronvoice", 6, 0x17BFC0, 3, {-1, -1, -1, 0}, nullptr, 0},
@@ -126,7 +128,8 @@ static const Cue kCues[kCueCount] = {
     {"yellowthunder", 16, 0x246FF0, 3, {0, 1920, 0, 0}, nullptr, 0},
     {"hop", 17, 0x1B1FC0, 4, {0, 0, 0, 0}, nullptr, 0},
     {"slide", 17, 0x1B1FC0, 4, {1, 0, 0, 0}, nullptr, 0},
-    {"hurdlealt", 17, 0x1B24D0, 3, {2, 2, 0, 0}, nullptr, 0},
+    {"scenery", 17, 0x1B24D0, 3, {2, 0, 0, 0}, nullptr, 0},
+    {"hurdlealt", 17, 0x1B24D0, 3, {2, 0, 0, 0}, nullptr, 0},
     {"cha", 18, 0x255100, 4, {1, 0, 0, 0}, nullptr, 0},
     {"chagrown", 18, 0x255100, 4, {1, 0, 0, 0}, nullptr, 0},
     {"tomato1", 19, 0x178880, 4, {0, 1, 0, 0}, nullptr, 0},

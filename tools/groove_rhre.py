@@ -397,9 +397,22 @@ def _pr(game, names, g, fn, a, call, end, note=None):
     for n in names: PATTERN_RULES['%s_%s' % (game, n)] = (g, fn, a, call, end, note)
 _pr('sneezyMoon', ('greenSneeze', 'greenSneezeFast', 'greenSneezePractice'), 'MOON', 0x1DB630, [1, 0, 0], -1.0, 3.5)
 _pr('sneezyMoon', ('greenSneezeStandalone', 'greenSneezeFastStandalone', 'greenSneezeStandalonePractice'), 'MOON', 0x1DB630, [0, 0, 0], -3.0, 1.5)
-_pr('ribbitRocket', ('frog3',), 'KAERU', 0x1B8DB0, [3, 0, 0], -3.0, 2.5)
-_pr('ribbitRocket', ('frog4',), 'KAERU', 0x1B8DB0, [4, 0, 0], -2.0, 3.5)
-_pr('ribbitRocket', ('frog5',), 'KAERU', 0x1B8DB0, [5, 0, 0], -1.0, 4.5)
+# Ribbit Rocket (t191u, reports/GE-151/REMIX21_KAERU_INIT.md): the native argument is the hop count
+# a = N-1 of RHRE frogN/tadpoleN (native remixes only use a = 2..4). 0x1B8DB0 delays its frog thread
+# (4-a)*480 ticks, enters on locator "ground<4-a>" and takes the launch input at call+5 for every a,
+# so the call stays rocket-5; 0x1B8F70 (tadpole) adds 240 ticks: input at call+5.5. The first native
+# hop/"early" lands exactly on the RHRE pattern beat with a = N-1. a = N gave the wrong frog
+# (K02/K01 instead of K03/K02) and, for frog5, a = 5: negative delay + locator "ground-1" -> the frog
+# was drawn unattached in the middle of the screen before launching.
+_pr('ribbitRocket', ('frog3',), 'KAERU', 0x1B8DB0, [2, 0, 0], -3.0, 2.5)
+_pr('ribbitRocket', ('frog4',), 'KAERU', 0x1B8DB0, [3, 0, 0], -2.0, 3.5)
+_pr('ribbitRocket', ('frog5',), 'KAERU', 0x1B8DB0, [4, 0, 0], -1.0, 4.5)
+_pr('ribbitRocket', ('tadpole3',), 'KAERU', 0x1B8F70, [2, 0, 0], -3.5, 2.5,
+    'renacuajo: el primer croar nativo cae en el pulso -2 (RHRE tadpoleCroak1 en -1.5); el golpe coincide')
+_pr('ribbitRocket', ('tadpole4',), 'KAERU', 0x1B8F70, [3, 0, 0], -2.5, 3.5,
+    'renacuajo: el primer croar nativo cae en el pulso -2 (RHRE tadpoleCroak1 en -1.5); el golpe coincide')
+_pr('ribbitRocket', ('tadpole5',), 'KAERU', 0x1B8F70, [4, 0, 0], -1.5, 4.5,
+    'renacuajo: el primer croar nativo cae en el pulso -2 (RHRE tadpoleCroak1 en -1.5); el golpe coincide')
 _pr('hopStopNRoll', ('rolling', 'rollingHops'), 'ROLLING', 0x222FA0, [1, 0, 0], -2.0, 2.5)
 _pr('hopStopNRoll', ('rollingWithPartyPopper', 'rollingHopsWithPartyPopper'), 'ROLLING', 0x222FA0, [1, 0, 0], -2.0, 3.5,
     'el confeti (partyPopper) no se reproduce, solo el roll')
@@ -488,7 +501,7 @@ PAIR_RULES = {
 }
 UNSUPPORTED_PATTERNS = {
     'sneezyMoon': 'red*/Prepare sueltos: el color rojo no es un argumento de la funcion nativa',
-    'ribbitRocket': 'tadpole*/fgFrog: la funcion nativa de renacuajo tiene otro espaciado',
+    'ribbitRocket': 'fgFrog: decorado sin funcion nativa en los remixes',
     'wiperBosses': 'bothAlternate: sin funcion nativa',
     'aForEffort': 'aaaa/aaaaa: sin palabra nativa',
     'lightningBolting': 'chain*: keepTheBeat, no hace falta',
@@ -513,6 +526,11 @@ PATTERN_GAMES = ('sneezyMoon', 'ribbitRocket', 'hopStopNRoll', 'fruitFlex', 'wip
                  'spiritSlasher', 'yumBotSimulator', 'stopNGoNStop', 'flutterSpeed', 'popDontDrop', 'canDo', 'hopNSlide',
                  'alienAlphabet')
 FN_RING, FN_HUNGRY, FN_MACARON, FN_FAVA = 0x217960, 0x1AF800, 0x17BFC0, 0x17D0D0
+# Scene-entry initialisation the native remix directors run when a game comes on screen (not a cue).
+# HURDLE 0x1B24D0(scene, thread): pre-populates the FLOWER scenery (REMIX_03/19/21 call it right at the
+# switch); without it Hop & Slide enters with an empty track. Arguments are ignored by the function; the
+# engine contract only admits [2, 0, 0, 0].
+SCENE_INIT = {'HURDLE': (0x1B24D0, [2, 0, 0, 0])}
 # scene field holding the main layout, per game (from the native REMIX_21 director, which plays "Remix8" on it)
 LAYOUT_OFF = {'FLYDISC': 0x40B8, 'ROLLING': 0x3E08, 'HUNGRY': 0x3CB0, 'CARS': 0x3CB0, 'KAERU': 0x4778, 'CRAB': 0x3B58,
               'INSECT': 0x3CA8, 'SOFTCATCH': 0x3CB0, 'RING': 0x3B58, 'THUNDER': 0x3B58, 'HAMMER': 0x3B58, 'MOON': 0x3E00,
@@ -576,7 +594,7 @@ def rhre2gtlm(args):
     changes = []    # gameChange beats
     origin = None; end_beat = None; ignored = {}; unsupported = {}; notes = {}; loose = {}
     calls = []   # (call beat, visible beat, game, fn, args, label, end beat)
-    pairs = []; stops = []
+    pairs = []; stops = []; soft_pops = []
     for e in remix.get('entities', []):
         dm = e.get('datamodel', ''); b = float(e.get('beat', 0.0))
         if dm in ('special_subtitleEntity', 'special_songTitleEntity', 'special_songArtistEntity'):
@@ -597,6 +615,7 @@ def rhre2gtlm(args):
             pairs.append((b, dm)); continue
         if dm in [r[6] for r in PAIR_RULES.values()]:
             stops.append((b, dm)); continue
+        if dm == 'popDontDrop_softPop': soft_pops.append(b); continue
         if dm in SKIP_ENTITIES or dm.startswith('popDontDrop/'): continue
         if dm in PATTERN_RULES:
             pg, pf, pa, pc, pe, note = PATTERN_RULES[dm]
@@ -639,6 +658,13 @@ def rhre2gtlm(args):
         warn('%s: %d cues sueltos ignorados; para este juego usa los patrones de RHRE (no los cues sueltos)' % (k, v))
     for k, v in sorted(notes.items()):
         warn('%s (x%d)' % (k, v))
+    # Pop, Don't Drop: the native soft bubble (0x20BF90) is always popped 3 beats after it appears
+    # (bubble SE at call+5, input at call+8); a softPop elsewhere cannot be reproduced.
+    grows = [c[1] for c in calls if c[2] == 'PUTILABO' and c[3] == 0x20BF90]
+    for pb in soft_pops:
+        if not any(abs(pb - (g + 3.0)) < 1e-3 for g in grows):
+            warn('popDontDrop softPop en beat %g: el juego revienta la burbuja blanda siempre 3 pulsos despues de softGrow; '
+                 'este pop no se puede reproducir (pon softGrow en el beat %g)' % (pb, pb - 3.0))
     if origin is None: origin = args.origin_beat
     tempos = remix.get('trackers', {}).get('tempos', {}).get('trackers', [])
     if len(set(float(t.get('bpm', 0)) for t in tempos)) > 1:
@@ -775,11 +801,17 @@ def rhre2gtlm(args):
         if visible_at(cur['first_call'], sw) == cur['g']: continue
         prev = segs[i - 1] if i else None
         lo = prev['end'] if prev else -1e9
+        # t191u: a styled switch (0x3B86F0 -> 0x4D7CE0) runs a transition of translen ticks and, with
+        # sub 2, keeps the new scene's input off until it ends (0x4D9F60 / 0x4D7F58). The native
+        # REMIX_21 director therefore switches >= translen before a game's first visible cue (KAERU:
+        # 1680 ticks before its first frog call). Automatic switches are placed no later than the first
+        # call and no later than (first visible cue - translen); explicit gameChange marks are kept.
         hi = cur['first_call']
+        ready = cur['first_vis'] - hdr['translen'] / float(TPB)
         lo = max([lo] + [b for b, _, _ in exp if b <= hi + eps])
         pv = prev['first_vis'] if prev else -1e9
         marks = [b for b in changes if pv < b <= cur['first_vis'] + eps]
-        at = marks[0] if marks else hi
+        at = marks[0] if marks else max(lo, min(hi, ready))
         if hi < lo - eps:
             warn('%s -> %s: no cabe el cambio de escena (el ultimo golpe de %s es en el beat %g y %s necesita estar en pantalla desde el beat %g). '
                  'Separa mas los juegos; se cambia en el beat %g' % (prev['g'] if prev else '-', cur['g'], prev['g'] if prev else '-', lo, cur['g'], hi, hi))
@@ -788,6 +820,10 @@ def rhre2gtlm(args):
             warn('gameChange en beat %g llega tarde para %s (su primera llamada es en el beat %g): se adelanta' % (at, cur['g'], hi)); at = hi
         elif at < lo - eps:
             warn('gameChange en beat %g corta a %s (ultimo golpe en %g): se retrasa' % (at, prev['g'] if prev else '-', lo)); at = lo
+        if at > ready + eps:
+            warn('%s en beat %g: el cambio (beat %g) deja menos de %g pulsos de transicion antes de su primer cue; '
+                 'la escena no recibe entrada hasta que acaba la transicion (usa un gameChange antes o "hard")'
+                 % (cur['g'], cur['first_vis'], at, hdr['translen'] / float(TPB)))
         if exp:
             warn('%s en beat %g: no hay "gtl: switch %s" antes de su primer cue; se anade un cambio automatico en el beat %g' % (cur['g'], cur['first_vis'], cur['g'], at))
         sw.append((at, cur['g'], ''))
@@ -812,6 +848,10 @@ def rhre2gtlm(args):
         if tick(b) < 0:
             warn('switch a %s en beat %g esta antes del tick 0 (gtl: origin); omitido' % (g, b)); continue
         lines.append((tick(b), 1, ('W %d %s %s' % (tick(b), g, style)).strip()))
+    entries = ([(0, first)] if first in SCENE_INIT else []) + [(tick(b), g) for b, g, _ in sw if g in SCENE_INIT and tick(b) >= 0]
+    for tk, g in entries:
+        f, a = SCENE_INIT[g]
+        lines.append((tk, 2, 'X %d %s 0x%X %s init' % (tk, g, f, ' '.join(str(x) for x in a))))
     for cb, vb, g, f, a, lab, _e in calls:
         tk = tick(cb)
         if tk < 0:

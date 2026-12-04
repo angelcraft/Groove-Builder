@@ -79,7 +79,7 @@ Sirve para intros como la de *I'm a Lady Now*, donde se ven varios juegos seguid
 - **Disc Dog y A for Effort necesitan el subsdk4 v0.3.1**; con el v0.3.0 el `.gtl` se rechaza y sale el Remix 21 original.
 - Máximo 8 juegos por `.gtl`.
 - Pruebas: `test/games/prueba_JUEGO.rhref` (un juego cada uno, con su `.gtl`) y los ejemplos `test/ejemplo_multi_A.rhref` / `_B.rhref` → `multi_A.gtl` / `multi_B.gtl`.
-- Avisos nuevos: patrones que el juego no tiene (Sneezy Moon *red*, *tadpole*, *bothAlternate*, *aaaa*), partes que no se reproducen (confeti, cuenta del perro) y mapeos aproximados.
+- Avisos nuevos: patrones que el juego no tiene (Sneezy Moon *red*, *bothAlternate*, *aaaa*), partes que no se reproducen (confeti, cuenta del perro) y mapeos aproximados.
 
 # Conversor v0.2 (sigue igual)
 
@@ -119,3 +119,17 @@ Con esto puedes hacer las cartas de **Hoop Trundling** en RHREfresh y pasarlas a
   - `gtl: A BgStep` es una animación de fondo y `gtl: S` son las estrellas.
   - `gtl: end` marca el final; también sirve el bloque **End remix**.
 - **Lo que se ignora.** Otros minijuegos y las sílabas sueltas sin su `hoop` se ignoran, pero salen en los avisos.
+
+### t191u: Ribbit Rocket, cambios de escena y Hop & Slide
+
+- `frogN` / `tadpoleN` (N = 3, 4, 5) -> KAERU 0x1B8DB0 / 0x1B8F70 con **a = N-1** (numero de saltos nativo).
+  La rana entra en pantalla justo en el pulso del patron y el golpe cae en el `rocket` de RHRE.
+  Antes se enviaba a = N: `frog5` daba a = 5, locator `ground-1` inexistente y la rana aparecia en mitad
+  de la pantalla. Detalle y evidencias: `reports/GE-151/REMIX21_KAERU_INIT.md`.
+- Renacuajos soportados; su primer croar nativo suena en el pulso -2 del cohete (RHRE: -1.5), se avisa.
+- Al entrar en Hop & Slide el conversor emite `X <tick> HURDLE 0x1B24D0 2 0 0 0 init` (decorado inicial, como
+  los remixes nativos).
+- Los cambios automaticos se colocan al menos `translen` antes del primer cue visible (la escena nueva no
+  recibe entrada hasta que acaba la transicion); con `gameChange` explicito solo se avisa.
+- `softPop` de Pop, Don't Drop que no este 3 pulsos despues de `softGrow` genera un aviso (el juego no puede
+  reproducirlo).

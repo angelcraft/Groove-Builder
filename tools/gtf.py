@@ -123,11 +123,16 @@ _CUE_ROWS = [
     ("accel", "CARS", 0x1601D0, [1, 0, 0, 0], ()),
     ("accelRemix7", "CARS", 0x1601D0, [0, 0, 0, 0], ()),
     ("brake", "CARS", 0x1608F0, [0, -1, 0, 0], ()),
-    ("frog3", "KAERU", 0x1B8DB0, [3, 0, 0], ()),
-    ("frog4", "KAERU", 0x1B8DB0, [4, 0, 0], ()),
-    ("frog5", "KAERU", 0x1B8DB0, [5, 0, 0], ()),
-    ("frog2", "KAERU", 0x1B8DB0, [2, 0, 0], ()),
-    ("tadpole", "KAERU", 0x1B8F70, [3, 0, 0], ()),
+    # Ribbit Rocket: RHRE frogN / tadpoleN = native hop count N-1 (0x1B8DB0 / 0x1B8F70 a = 2..4).
+    # Native: thread delay (4-a)*480, first locator "ground<4-a>", launch input at call+5 (tadpole +5.5).
+    # a=5 gave a negative delay and locator "ground-1" (frog drawn unattached, mid-screen); see
+    # reports/GE-151/REMIX21_KAERU_INIT.md. All 19 native remixes use a = 2, 3, 4 only.
+    ("frog3", "KAERU", 0x1B8DB0, [2, 0, 0], ()),
+    ("frog4", "KAERU", 0x1B8DB0, [3, 0, 0], ()),
+    ("frog5", "KAERU", 0x1B8DB0, [4, 0, 0], ()),
+    ("tadpole3", "KAERU", 0x1B8F70, [2, 0, 0], ()),
+    ("tadpole4", "KAERU", 0x1B8F70, [3, 0, 0], ("tadpole",)),
+    ("tadpole5", "KAERU", 0x1B8F70, [4, 0, 0], ()),
     ("macaron", "CRAB", 0x17BFC0, [-1, -1, -1], ("macaronhitplayer", "macaronvoice")),
     ("favabeans", "CRAB", 0x17D0D0, [-1, -1, -1], ("favabean", "favabeanhit1")),
     ("butterfly", "INSECT", 0x1B54C0, [360, 1920, 0, 0], ("butterflyNoVoice",)),
@@ -170,7 +175,9 @@ _CUE_ROWS = [
     ("yellowThunder", "SOCCER", 0x246FF0, [0, 1920, 0], ()),
     ("hop", "HURDLE", 0x1B1FC0, [0, 0, 0, 0], ()),
     ("slide", "HURDLE", 0x1B1FC0, [1, 0, 0, 0], ()),
-    ("hurdleAlt", "HURDLE", 0x1B24D0, [2, 2, 0], ()),
+    # 0x1B24D0(scene, thread) takes no cue arguments: it pre-populates the scrolling FLOWER
+    # scenery (near/far, x = +1440..-1920 ticks). Native REMIX_03/19/21 call it on entering HURDLE.
+    ("scenery", "HURDLE", 0x1B24D0, [2, 0, 0], ("hurdleAlt",)),
     ("cha", "TALK", 0x255100, [1, 0, 0, 0], ("chaGrown",)),
     ("tomato1", "COOKING", 0x178880, [0, 1, 0, 0], ()),
     ("tomato2", "COOKING", 0x178880, [1, 1, 0, 0], ()),
@@ -1756,9 +1763,9 @@ def run_tests() -> int:
         assert switches[0].game == "KAERU" and switches[0].style == 0
         assert switches[1].game == "PUTILABO" and switches[1].style == -1
         assert calls[0].tick == 160
-        assert calls[0].fn == 0x1B8DB0 and calls[0].args[0] == 5
+        assert calls[0].fn == 0x1B8DB0 and calls[0].args[0] == 4   # RHRE frog5 = native 4 hops
         assert calls[1].tick == 160 + 320
-        assert calls[1].args[0] == 3
+        assert calls[1].args[0] == 2   # RHRE frog3 = native 2 hops
         t0 = calls[1].tick + 720
         assert switches[1].tick == t0
         assert [c.tick for c in calls[2:]] == [t0, t0 + 480, t0 + 960]
