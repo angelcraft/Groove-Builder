@@ -260,9 +260,13 @@ def cue_seq(env):
     inv = {v: k for k, v in env.h.scenes.items()}
     return [(hex(c[2]), inv.get(c[3][0]), tuple((x & 0xffffffff) - ((x & 0x80000000) << 1) for x in (c[3][2], c[3][3], c[3][4], c[3][5])))
             for c in env.h.calls[env.h.cue_mark:] if isinstance(c[2], int) and c[2] in _CUESET]
-# GE-155 diag packages: A = RING (game slot 9) .hoop -1 then .hoop 2; B = KAERU (game slot 5) .frog3 3, twice.
+# GE-155 diag packages: A = RING (game slot 9) .hoop -1 then .hoop 2; B = KAERU (game slot 5) .frog3 (a=2 since t191u), twice.
 CUE_SEQ = {"A": [("0x217960", 9, (-1, 0, 0, 0)), ("0x217960", 9, (2, 0, 0, 0))],
-           "B": [("0x1b8db0", 5, (3, 0, 0, 0)), ("0x1b8db0", 5, (3, 0, 0, 0))]}
+           "B": [("0x1b8db0", 5, (2, 0, 0, 0)), ("0x1b8db0", 5, (2, 0, 0, 0))]}
+# t191u: KAERU.frog3 = native hop count 2 (RHRE frogN -> a = N-1; engine/src/gtf_cues.hpp). NSOs built
+# before t191u still compile frog3 as (3,0,0,0) (= a frog4 shape); use those with OLD_FROG3 = True.
+OLD_FROG3 = False
+if OLD_FROG3: CUE_SEQ["B"] = [("0x1b8db0", 5, (3, 0, 0, 0))] * 2
 def cue_seq_ok(env, slot): return cue_seq(env) == CUE_SEQ[slot]
 OLD_ORACLE = False   # negative test only: the pre-afdbdd4 harness (getScenePtr unmodelled -> returns 0)
 def mrun_counts(env):
